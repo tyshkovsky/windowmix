@@ -1,0 +1,38 @@
+WINDOWMIX - LINUX AND MACOS PORTABILITY
+
+Assessment
+Linux and macOS support is feasible, but not a build-configuration change. The current desktop is WPF, embeds Windows WebView2, uses WASAPI/Core Audio sessions through NAudio, and receives MIDI through Windows WinMM. Those platform bindings must be replaced or separated.
+
+Current release
+Windows x64 only, targeting Windows 10 version 2004 (build 19041) or later. No Linux or macOS app has been implemented, packaged, signed, or tested. The browser extension is a separate Chromium implementation; its existence does not make the desktop app cross-platform.
+
+Migration plan
+1. Preserve platform-neutral behavior as a stable contract:
+   - equal-power/linear gain math and wall-clock smoothing;
+   - MIDI event identity, Learn mappings, button-edge handling and relative encoders;
+   - versioned control IDs and layout geometry;
+   - current-track metadata format and Media Session extraction;
+   - playback-driven record animation semantics.
+2. Prototype a shared desktop shell. Electron is a candidate because it supports Windows, macOS and Linux and can host two browser views with isolated sessions. Rebuild the desktop layout and MIDI integration around a portable interface; do not migrate the Windows app until the prototype preserves playback, login behavior, accessibility, and layout persistence.
+3. Keep browser-deck mixing separate from whole-computer mixing. Verify independent browser audio routing on each target before promising it. The current extension's tab-capture/Web Audio graph is reusable conceptually, but Electron browser-view capture requires its own implementation and validation.
+4. Add explicit system-audio adapters:
+   - Windows: existing audio-session approach can become the Windows backend.
+   - Linux: investigate PipeWire/WirePlumber stream volume and routing, with device changes and permissions tested on target distributions.
+   - macOS: investigate Core Audio process taps/routing. Apple's process-tap sample requires macOS 14.2+. Tapping audio alone is not a complete per-application volume replacement; original-output suppression/routing and user permissions need a separate design.
+5. Use native test/build machines for each operating system. Verify simultaneous streams, startup silence, output-device changes, MIDI hotplug, artwork, layout DPI scaling, background playback and recovery.
+6. Only then produce target installers, code-signing/notarization where appropriate, and release claims.
+
+Recommended scope
+First port the two-deck browser mixer and its visual controls. Expand to system-wide application channels after each operating system's audio backend has been proven. This minimizes the risk of advertising a full system mixer based only on a portable-looking UI.
+
+Primary references
+WPF is Windows-only:
+https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview
+Electron desktop platforms:
+https://www.electronjs.org/docs/latest
+WirePlumber stream controls:
+https://pipewire.pages.freedesktop.org/wireplumber/man/wpctl.html
+Apple process audio taps:
+https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps
+Media Session metadata:
+https://www.w3.org/TR/mediasession/

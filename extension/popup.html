@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WindowMix</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><div class="eyebrow">BROWSER AUDIO MIXER</div><h1>WINDOW / MIX</h1><p>Two tabs. One smooth transition.</p></header>
+<section class="current"><span class="eyebrow">CURRENT TAB</span><strong id="current">Loading…</strong><div class="actions"><button id="assignA">Use as deck A</button><button id="assignB">Use as deck B</button></div></section>
+<div class="decks">
+<section class="deck a"><div class="deck-heading"><h2>DECK A</h2><button class="subtle" id="releaseA" title="Return this tab to normal browser audio">Release</button></div><p class="track" id="titleA">No tab assigned</p><label for="levelA">Deck level <output id="outA">100%</output></label><input id="levelA" type="range" min="0" max="1" value="1" step="0.01"><label class="check"><input id="muteA" type="checkbox"> Mute A</label></section>
+<section class="deck b"><div class="deck-heading"><h2>DECK B</h2><button class="subtle" id="releaseB" title="Return this tab to normal browser audio">Release</button></div><p class="track" id="titleB">No tab assigned</p><label for="levelB">Deck level <output id="outB">100%</output></label><input id="levelB" type="range" min="0" max="1" value="1" step="0.01"><label class="check"><input id="muteB" type="checkbox"> Mute B</label></section>
+</div>
+<section class="mix"><div class="fader-title"><span>A</span><label for="position">CROSSFADER</label><span>B</span></div><input id="position" type="range" min="0" max="1" value="0" step="0.001" aria-label="Crossfader from deck A to deck B"><div class="actions center"><button id="left">&larr; A</button><button id="center">Center</button><button id="right">B &rarr;</button></div>
+<label for="master">Master level <output id="outMaster">80%</output></label><input id="master" type="range" min="0" max="1" step="0.01" value="0.8"><label class="check"><input type="checkbox" id="linear"> Linear fade <span class="muted">(equal-power by default)</span></label></section>
+<p id="status" role="status" aria-live="polite">Start music in both tabs. Assign each from its own extension popup.</p>
+<footer><button id="stop" class="subtle">Release both tabs</button><p>Release restores normal tab volume. Pause a tab before replacing or releasing it. Audio stays mixed when this popup closes.</p></footer>
+<script type="module" src="popup.js"></script></body></html>

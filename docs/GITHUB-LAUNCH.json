@@ -1,0 +1,29 @@
+{
+  "owner": "tyshkovsky",
+  "repository": "windowmix",
+  "visibility": "public",
+  "description": "Free, open-source two-deck Windows audio mixer with MIDI Learn, customizable controls, tempo tools, and a Chrome/Edge tab crossfader.",
+  "topics": [
+    "audio-mixer",
+    "crossfader",
+    "midi",
+    "dj",
+    "windows",
+    "wpf",
+    "webview2",
+    "chrome-extension",
+    "edge-extension",
+    "open-source"
+  ],
+  "desktopTag": "v0.1.0",
+  "extensionTag": "tab-crossfader-v0.1.1",
+  "prerelease": true,
+  "commitMessage": "Prepare WindowMix 0.1.0 public beta and Tab Crossfader 0.1.1",
+  "noreplyEmailCandidate": "366245730+tyshkovsky@users.noreply.github.com",
+  "noreplyProvenance": "Derived from authenticated GitHub numeric ID and login using GitHub's documented format; not retrieved from account email settings.",
+  "authorNameConfirmed": true,
+  "copyrightConfirmed": true,
+  "donationsConfigured": true,
+  "authorName": "Volodymyr Tyshkivskyi",
+  "copyrightHolder": "Volodymyr Tyshkivskyi"
+}

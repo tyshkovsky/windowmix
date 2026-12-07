@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible problem with the desktop mixer or extension.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "For security issues, use the repository's private vulnerability reporting. Remove cookies, account details, private URLs, and device identifiers."
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Windows desktop
+        - Tab Crossfader extension
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Include the WindowMix or extension version, Windows version, browser version if relevant, and audio or MIDI hardware model if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include what you expected and what actually happened. Say if the built-in test tones reproduce the issue.
+    validations:
+      required: true

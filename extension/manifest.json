@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "WindowMix — Tab Crossfader",
+  "version": "0.1.1",
+  "description": "Mix the audio of two tabs with a crossfader and independent deck levels.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "permissions": [
+    "activeTab",
+    "tabCapture",
+    "offscreen"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "WindowMix — Tab Crossfader"
+  }
+}

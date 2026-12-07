@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an improvement to WindowMix or Tab Crossfader.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to do?
+      description: Describe your setup and workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would make that easier?
+      description: Describe the change and which component would use it.
+    validations:
+      required: true

@@ -1,0 +1,49 @@
+# Developer tool output and packages
+/.packages/
+/artifacts/
+**/bin/
+**/obj/
+**/node_modules/
+**/TestResults/
+.vs/
+*.user
+*.suo
+*.userprefs
+*.pdb
+*.log
+*.zip
+*.exe
+
+# Local browser profiles, app data and diagnostics
+**/[Pp]rofiles/
+**/test-profiles/
+**/input-test-profiles/
+**/*.WebView2/
+**/Cookies
+**/History
+**/Login Data
+**/Local State
+**/Web Data
+*.sqlite*
+*.db
+*.db-*
+layout.json
+midi-mappings.json
+shared-accounts.json
+test-shared-accounts.json
+sound-settings.json
+self-test.json
+self-test-progress.txt
+midi-self-test.json
+
+# Private configuration
+.env
+.env.*
+!.env.example
+*.local.json
+*.pem
+*.pfx
+*.key
+
+# Local project brief
+/PROJECT-PROMPT.txt

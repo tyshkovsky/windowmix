@@ -1,0 +1,23 @@
+WINDOWMIX FOR WINDOWS X64
+
+1. Extract the entire ZIP into its own folder.
+2. Install the latest .NET Desktop Runtime 10.0 (Windows x64) from Microsoft:
+   https://dotnet.microsoft.com/en-us/download/dotnet/10.0
+3. If WebView2 is missing, install the Microsoft Edge WebView2 Evergreen Runtime:
+   https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section
+4. Open WindowMix.exe from the extracted folder.
+
+This edition is a Windows x64 beta. Keep the executable and its supporting files
+in the same folder. Windows may show a SmartScreen prompt for the unsigned beta.
+Check the source of the download and compare its SHA-256 checksum with the
+matching checksum file before running it.
+
+WindowMix stores preferences and browser profiles locally in
+%LOCALAPPDATA%\WindowMix. WindowMix does not add analytics or audio uploads.
+The WebView2 Runtime uses Microsoft Defender SmartScreen for safer browsing.
+SmartScreen collects and sends information to Microsoft. WebView2 also sends
+required diagnostics, and optional diagnostics follow Windows settings.
+https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy
+https://privacy.microsoft.com/en-us/privacystatement
+
+The TabCrossfader folder has the Chrome/Edge extension and its own README.
