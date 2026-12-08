@@ -10,9 +10,9 @@ Microsoft's [redistribution list](https://learn.microsoft.com/en-us/legal/window
 
 ## Distribution design
 
-Keep the original WindowMix code MIT. Keep Microsoft binaries unmodified and clearly separate their terms. Supply the complete vendor agreements and notices. A binary launch must require explicit acceptance of the bundled third-party terms before constructing the mixer. An installer must preserve this requirement; distributors must carry the terms forward. Source builds remain available under MIT, with dependency licences applying independently.
+The original WindowMix code uses MIT. The release script ships the Microsoft binaries unmodified with the complete vendor agreements and notices. It also embeds the terms and SDK agreement into the packaged build. The mixer opens only after explicit acceptance or a matching local receipt. Printing or removing the separate copies has no effect on that startup check. The installer preserves the same application binary. Distributors must carry the terms forward.
 
-The public desktop release remains gated until the publisher confirms its attribution and accepts its own distribution obligations. End-user acceptance cannot accept the publisher's indemnification obligation on the publisher's behalf. Do not set `WINDOWMIX_DESKTOP_REDISTRIBUTION_APPROVED=true` merely because compilation or tests pass. The independent extension contains none of these Microsoft binaries.
+The public desktop release remains gated until the publisher reviews and accepts its distribution obligations, including indemnification and obtaining agreement from distributors and external end users. Leave `WINDOWMIX_DESKTOP_REDISTRIBUTION_APPROVED` unset while that decision is pending. The independent extension contains none of these Microsoft binaries. Users can also build the desktop app from the MIT source with the [.NET SDK instructions](../README.md#build-from-source), with Microsoft dependencies restored under their own terms.
 
 ## Self-contained assessment
 

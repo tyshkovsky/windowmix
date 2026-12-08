@@ -54,13 +54,20 @@ This is generic MIDI input support, not a guarantee for every DJ controller. HID
 1. Click **Edit layout** at the top of the desktop app.
 2. Drag a tile by its title to move it.
 3. Drag its green bottom-right corner to resize it.
-4. Click **Lock layout** to save and return to mixing.
+4. Click **Save layout** in the top bar to save and keep editing, or **Save and lock** to save and return to mixing. The saved layout loads when you reopen WindowMix.
 
 For exact placement, pick a tile from the list, enter X, Y, Width and Height, then click **Apply**. Turn off **Snap to grid** to position controls freely. Use **Bring to front** if a tile is hidden behind another.
 
-**Settings > Layout > Save layout** saves while you keep editing. **Settings > Layout > Reset layout** restores default positions and sizes without changing audio values or MIDI mappings. Layouts are stored at `%LOCALAPPDATA%\WindowMix\layout.json`. Closing the app during editing without saving discards unsaved changes. Large layouts remain reachable through scrollbars.
+**Settings > Layout > Save layout** is also available. **Settings > Layout > Reset layout** restores the default layout. WindowMix stores the layout at `%LOCALAPPDATA%\WindowMix\layout.json`. When you close the app while editing, it keeps the last saved arrangement. Large layouts remain reachable through scrollbars.
 
 Browser previews are temporarily hidden while editing; their live browser instances remain running. Mixer tiles are locked during editing. MIDI remains active. All app-owned mixing/navigation controls and record widgets are independent tiles. The editor toolbar stays fixed so it remains accessible. Website-internal controls are controlled by the website.
+
+### Share a layout
+
+1. Arrange your mixer and click **Export layout** in the top bar. You can also find it under **Settings > Layout**. Choose where to save the JSON file, then attach it to your post or send it directly.
+2. To use a shared file, open **Settings > Layout > Import layout** and select it. WindowMix opens the imported arrangement in the editor. Click **Save layout** or **Save and lock** to keep it for the next launch.
+
+The exported file contains control positions, sizes, stacking order, and grid snapping. It captures the layout currently on screen. When importing a file from another version, controls absent from the file use their default positions.
 
 ## Spinning record covers
 

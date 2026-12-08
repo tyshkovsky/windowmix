@@ -1,6 +1,5 @@
 using System.IO;
 using System.Security.Cryptography;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -11,16 +10,21 @@ internal static class DistributionConsent
 {
     internal static bool EnsureAccepted()
     {
-        var termsPath = Path.Combine(AppContext.BaseDirectory, "DISTRIBUTION-TERMS.txt");
-        if (!File.Exists(termsPath)) return true;
+#if !WINDOWMIX_DISTRIBUTION
+        return true;
+#else
         try
         {
-            var licensePath = Path.Combine(AppContext.BaseDirectory, "licenses", "Windows-SDK-LICENSE.rtf");
-            var terms = File.ReadAllText(termsPath);
-            var license = File.ReadAllBytes(licensePath);
-            var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(terms).Concat(license).ToArray()));
-            var receipt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "third-party-terms.txt");
-            if (File.Exists(receipt) && File.ReadAllText(receipt) == fingerprint) return true;
+            using var termsStream = OpenAgreement("WindowMix.DistributionTerms");
+            using var termsReader = new StreamReader(termsStream);
+            var terms = termsReader.ReadToEnd();
+            using var license = OpenAgreement("WindowMix.WindowsSdkLicense");
+            var fingerprint = Fingerprint(terms, license);
+            var receipt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WindowMix", "third-party-terms.txt");
+            if (File.Exists(receipt) && File.ReadAllText(receipt) == fingerprint)
+                return true;
+
             var dialog = new Window { Title = "WindowMix — third-party terms", Width = 760, Height = 650, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             var panel = new DockPanel { Margin = new Thickness(18) };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -35,7 +39,8 @@ internal static class DistributionConsent
             var tabs = new TabControl();
             tabs.Items.Add(new TabItem { Header = "Distribution terms", Content = new TextBox { Text = terms, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
             var sdk = new RichTextBox { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            using (var stream = new MemoryStream(license)) new TextRange(sdk.Document.ContentStart, sdk.Document.ContentEnd).Load(stream, DataFormats.Rtf);
+            license.Position = 0;
+            new TextRange(sdk.Document.ContentStart, sdk.Document.ContentEnd).Load(license, DataFormats.Rtf);
             tabs.Items.Add(new TabItem { Header = "Microsoft SDK agreement", Content = sdk });
             panel.Children.Add(tabs); dialog.Content = panel;
             accept.Click += (_, _) => dialog.DialogResult = true;
@@ -44,10 +49,25 @@ internal static class DistributionConsent
             File.WriteAllText(receipt, fingerprint);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             MessageBox.Show("The third-party terms could not be loaded or saved. Extract the complete release again.\n\n" + ex.Message, "WindowMix", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
+#endif
     }
+
+#if WINDOWMIX_DISTRIBUTION
+    private static Stream OpenAgreement(string name) =>
+        typeof(DistributionConsent).Assembly.GetManifestResourceStream(name)
+        ?? throw new InvalidDataException("This build is missing its bundled third-party terms.");
+
+    private static string Fingerprint(string terms, Stream license)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(System.Text.Encoding.UTF8.GetBytes(terms));
+        hash.AppendData(SHA256.HashData(license));
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+#endif
 }

@@ -5,7 +5,13 @@ WINDOWMIX FOR WINDOWS X64
    https://dotnet.microsoft.com/en-us/download/dotnet/10.0
 3. If WebView2 is missing, install the Microsoft Edge WebView2 Evergreen Runtime:
    https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section
-4. Open WindowMix.exe from the extracted folder.
+4. Open WindowMix.exe from the extracted folder. Review both tabs of the
+   third-party terms and choose whether to agree before the mixer opens.
+
+The ZIP also contains the optional Install-WindowMix.ps1, which offers a per-user
+Start menu shortcut. Run it from the extracted folder with PowerShell if your
+policy allows scripts. Use -CheckOnly to check prerequisites without installing
+anything. The portable app also works directly from the extracted folder.
 
 This edition is a Windows x64 beta. Keep the executable and its supporting files
 in the same folder. Windows may show a SmartScreen prompt for the unsigned beta.

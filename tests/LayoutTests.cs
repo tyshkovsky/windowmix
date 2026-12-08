@@ -21,6 +21,40 @@ static class LayoutTests
         Check(JsonSerializer.Deserialize<LayoutRect>(JsonSerializer.Serialize(fractional))==fractional,"JSON round trip");
         var corrupt=JsonSerializer.Deserialize<LayoutRect>("{\"X\":-300,\"Y\":1e100,\"Width\":-20,\"Height\":1e100,\"Z\":999999}")!;
         Check(Normalize(corrupt)==new LayoutRect(0,8000,80,4000,10000),"invalid saved geometry");
+        TestLayoutFiles(fractional);
         Console.WriteLine($"PASS: {checks} layout checks (bounds, snapping, fallback and persistence).");
+    }
+
+    private static void TestLayoutFiles(LayoutRect geometry)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            new LayoutFile(1, false, new() { ["crossfader"] = geometry }).Write(path);
+            var imported = LayoutFile.Read(path);
+            Check(imported.Version == 1 && !imported.Snap && imported.Controls["crossfader"] == geometry,
+                "shareable file preserves layout geometry, order and snapping");
+            using (var json = JsonDocument.Parse(File.ReadAllText(path)))
+                Check(json.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet()
+                    .SetEquals(["Version", "Snap", "Controls"]), "export contains layout data only");
+
+            File.WriteAllText(path, """{"Version":1,"Snap":true,"Controls":{"crossfader":{"X":1,"Y":2,"Width":300,"Height":100}}}""");
+            Check(LayoutFile.Read(path).Controls["crossfader"] == new LayoutRect(1, 2, 300, 100),
+                "accept older layouts without an explicit stacking order");
+            Reject<InvalidDataException>("""{"Version":2,"Snap":true,"Controls":{}}""", "reject a newer format version");
+            Reject<InvalidDataException>("""{"Version":1,"Snap":true,"Controls":{"crossfader":null}}""", "reject null geometry");
+            Reject<JsonException>("""{"Version":1,"Snap":true,"Controls":{"crossfader":{"X":1}}}""", "reject incomplete geometry");
+            Reject<JsonException>("{", "reject malformed JSON");
+            Reject<InvalidDataException>(new string(' ', LayoutFile.MaximumSize + 1), "reject oversized layout files");
+        }
+        finally { File.Delete(path); }
+
+        void Reject<T>(string text, string description) where T : Exception
+        {
+            File.WriteAllText(path, text);
+            try { LayoutFile.Read(path); }
+            catch (T) { Check(true, description); return; }
+            Check(false, description);
+        }
     }
 }

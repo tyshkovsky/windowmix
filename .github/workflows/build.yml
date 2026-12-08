@@ -28,43 +28,32 @@ jobs:
       - name: Run .NET and JavaScript checks
         shell: pwsh
         run: ./scripts/Test.ps1
-      - name: Prepare release ZIPs
+      - name: Verify release packaging
+        if: github.ref_type != 'tag'
         shell: pwsh
-        env:
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-        run: ./scripts/Build-Release.ps1 -Tag $env:RELEASE_TAG
-      - name: Stage assets for the draft release
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        shell: pwsh
-        env:
-          DESKTOP_REDISTRIBUTION_APPROVED: ${{ vars.WINDOWMIX_DESKTOP_REDISTRIBUTION_APPROVED }}
-        run: |
-          $staging = (New-Item -ItemType Directory -Path 'artifacts/release-staged').FullName
-          Get-ChildItem 'artifacts/release' -Filter 'WindowMix-Tab-Crossfader-*' -File | Copy-Item -Destination $staging
-          if ($env:DESKTOP_REDISTRIBUTION_APPROVED -ceq 'true') {
-              Get-ChildItem 'artifacts/release' -Filter 'WindowMix-*-win-x64.zip*' -File | Copy-Item -Destination $staging
-          }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        with:
-          name: release-assets
-          path: artifacts/release-staged/
-          if-no-files-found: error
-          retention-days: 7
+        run: ./scripts/Build-Release.ps1
 
   draft-release:
     name: Create GitHub release draft
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: windows-2025
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: release-assets
-          path: release-assets
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Prepare assets for the draft
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          DESKTOP_REDISTRIBUTION_APPROVED: ${{ vars.WINDOWMIX_DESKTOP_REDISTRIBUTION_APPROVED }}
+        run: ./scripts/Build-Release.ps1 -Tag $env:RELEASE_TAG -ExtensionOnly:($env:DESKTOP_REDISTRIBUTION_APPROVED -cne 'true')
       - name: Attach assets and generated notes to a draft
         shell: pwsh
         env:
@@ -72,8 +61,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          $assets = @(Get-ChildItem 'release-assets' -File | ForEach-Object FullName)
+          $assets = @(Get-ChildItem 'artifacts/release' -File | ForEach-Object FullName)
           if (!$assets) { throw 'There are no release assets.' }
           $releaseOptions = @('--draft', '--verify-tag', '--generate-notes', '--title', "WindowMix $env:RELEASE_TAG")
           if ($env:RELEASE_TAG -match '^v0\.' -or $env:RELEASE_TAG -match '-') { $releaseOptions += '--prerelease' }
           gh release create $env:RELEASE_TAG @assets @releaseOptions
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release draft failed ($LASTEXITCODE)." }

@@ -45,7 +45,7 @@ try {
         $desktop = Join-Path $stage 'desktop'
         $packages = Join-Path $repo '.packages'
         $arguments = @('publish', $project, '--configuration', 'Release', '--runtime', 'win-x64',
-            '--no-self-contained', '--output', $desktop, "-p:RestorePackagesPath=$packages",
+            '--no-self-contained', '--output', $desktop, "-p:RestorePackagesPath=$packages", '-p:WindowMixDistribution=true',
             '-p:DebugType=none', '-p:DebugSymbols=false', '-p:PublishReferencesDocumentationFiles=false')
         if ($NoRestore) {
             $arguments += '--no-restore'

@@ -2,16 +2,16 @@
 
 WindowMix is a free, open-source two-deck mixer for Windows. Open a music website in each deck, blend them with a crossfader, and map the controls to a MIDI controller. The companion **Tab Crossfader** extension mixes two tabs independently in Chrome or Edge.
 
-**0.1.0 public beta preparation** · Windows x64 desktop · Tab Crossfader 0.1.1 · MIT source
+**WindowMix 0.1.0 desktop source** · **Tab Crossfader 0.1.1 beta** · MIT
 
-Desktop downloads are release candidates until the [distribution review](docs/LICENSING-REVIEW.md) is cleared. Store submissions have not been made.
+The desktop app is available to [build from source](#build-from-source). A Windows executable is pending the [Microsoft SDK distribution review](docs/LICENSING-REVIEW.md).
 
 ![WindowMix playing two built-in demo loops with BPM badges, deck controls, and the crossfader centered](docs/images/desktop-preview.png)
 
 ## Features
 
 - Two embedded browser decks with a crossfader, equal-power or linear blending, deck levels, mute, master volume, and timed fades.
-- Movable and resizable desktop controls, with a saved layout.
+- Movable and resizable desktop controls, with layout saving, sharing and import.
 - Spinning record covers when a website supplies artwork, plus an optional BPM display.
 - On-demand BPM estimation, tap tempo, playback speed, tempo matching, beat alignment, and nudges on compatible players.
 - MIDI Learn for common MIDI 1.0 faders, knobs, buttons, and some endless encoders.
@@ -21,16 +21,12 @@ Desktop downloads are release candidates until the [distribution review](docs/LI
 
 | Package | Where to get it | Requirements |
 | --- | --- | --- |
-| WindowMix desktop beta | [v0.1.0 release assets](../../releases/tag/v0.1.0) · `WindowMix-0.1.0-win-x64.zip` | Windows x64, [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) |
-| Tab Crossfader | [v0.1.0 release assets](../../releases/tag/v0.1.0) · `WindowMix-Tab-Crossfader-0.1.1.zip` | A current Chrome or Edge release with Chromium 116+ extension APIs |
+| WindowMix desktop beta | [Build from source](#build-from-source) | Windows x64, [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) |
+| Tab Crossfader | [0.1.1 release](https://github.com/tyshkovsky/windowmix/releases/tag/tab-crossfader-v0.1.1) | A current Chrome or Edge release with Chromium 116+ extension APIs |
 
-Use an up-to-date Windows 11 PC for the desktop beta. It targets the Windows 10 build 19041 API baseline, but the development build has limited coverage across Windows versions, audio devices and drivers. The ZIP is portable and unsigned. Extract it to a folder, keep its files together, and run **WindowMix.exe**. Install the two Microsoft runtimes above if they are missing.
+Use an up-to-date Windows 11 x64 PC for the desktop beta. It targets the Windows 10 build 19041 API baseline, with limited coverage across Windows versions, audio devices and drivers.
 
-For the extension, extract its ZIP to a permanent folder, or use **TabCrossfader** from the desktop ZIP. Open `edge://extensions` or `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select the folder containing `manifest.json`. Read the [extension guide](extension/README.md) for tab assignment, updates, and permissions.
-
-Optional per-user setup is included as `Install-WindowMix.ps1`. It checks prerequisites, offers Microsoft runtime installation through Windows Package Manager, and creates a Start menu shortcut. Portable use does not require this script. See the [installation guide](docs/INSTALLATION.md).
-
-Unsigned beta builds may trigger SmartScreen or an unknown-publisher warning. Verify the download source and SHA-256 checksum first; do not turn off Windows security protections globally. A checksum is not a digital signature. No paid signing service is used.
+For the extension, extract its ZIP to a permanent folder. Open `edge://extensions` or `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select the folder containing `manifest.json`. Read the [extension guide](extension/README.md) for tab assignment, updates, and permissions.
 
 ## Start mixing
 

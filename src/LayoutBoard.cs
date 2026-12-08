@@ -46,11 +46,14 @@ public sealed class LayoutBoard : Canvas
         Notify();
     }
     public Dictionary<string, LayoutRect> Snapshot() => Tiles.ToDictionary(t => t.Id, t => t.Rectangle);
-    public void Restore(Dictionary<string, LayoutRect>? saved)
+    public void Restore(Dictionary<string, LayoutRect>? saved, bool resetMissing = false)
     {
         if (saved == null) return;
         foreach (var tile in Tiles)
+        {
             if (saved.TryGetValue(tile.Id, out var rectangle) && rectangle != null) tile.Place(rectangle, false);
+            else if (resetMissing) tile.Place(tile.DefaultRectangle, false);
+        }
         Notify();
     }
 }

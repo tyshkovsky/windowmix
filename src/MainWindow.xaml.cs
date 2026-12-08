@@ -26,6 +26,9 @@ public partial class MainWindow : Window
     private readonly bool selfTest = Environment.GetCommandLineArgs().Contains("--self-test");
     public MainWindow()
     {
+        var layoutFolder = selfTest ? Path.Combine(AppContext.BaseDirectory, "test-profiles")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix");
+        layoutPath = Path.Combine(layoutFolder, "layout.json");
         InitializeComponent();
         BuildLayout();
         LoadSoundSettings();
@@ -295,19 +298,33 @@ public partial class MainWindow : Window
         passed &= crossfadeResponseMs < 250;
         var originalLayout = board.Snapshot();
         var originalFader = Crossfader.Value;
-        board.SetEditing(true);
-        a.Browser.Visibility = b.Browser.Visibility = Visibility.Hidden;
+        var originalSnap = board.Snap;
+        EditLayoutButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         var faderTile = board.Tiles.Single(t => t.Id == "crossfader");
-        faderTile.Place(new LayoutRect(48, 32, 900, 180), true);
+        faderTile.Place(new LayoutRect(48, 32, 900, 180, 2), true);
         await Task.Delay(350);
         var layoutOk = Crossfader.Value == originalFader && !Crossfader.IsEnabled
             && faderTile.Rectangle.Width == 904
             && await a.Browser.ExecuteScriptAsync("ctx.state") == "\"running\""
             && await b.Browser.ExecuteScriptAsync("ctx.state") == "\"running\"";
-        board.Restore(originalLayout); board.SetEditing(false);
-        a.Browser.Visibility = b.Browser.Visibility = Visibility.Visible;
-        layoutOk &= Crossfader.IsEnabled && board.Snapshot()["crossfader"] == originalLayout["crossfader"];
-        passed &= layoutOk;
+        var savedFader = faderTile.Rectangle;
+        board.Snap = !originalSnap;
+        SaveLayoutButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        layoutOk &= board.Editing && LayoutFileButtons.Visibility == Visibility.Visible && Status.Text == "Layout saved.";
+        board.Restore(originalLayout);
+        board.Snap = originalSnap;
+        LoadLayout();
+        var layoutSaveOk = faderTile.Rectangle == savedFader && board.Snap != originalSnap;
+
+        board.Restore(originalLayout);
+        board.Snap = originalSnap;
+        EditLayoutButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        layoutOk &= !board.Editing && Crossfader.IsEnabled && LayoutFileButtons.Visibility == Visibility.Collapsed;
+        faderTile.Place(savedFader, false);
+        LoadLayout();
+        layoutSaveOk &= faderTile.Rectangle == originalLayout["crossfader"] && board.Snap == originalSnap;
+        var layoutShareOk = RunLayoutSharingSelfTest(faderTile, savedFader);
+        passed &= layoutOk && layoutSaveOk && layoutShareOk;
 
         await RefreshArtwork(a,recordA); await RefreshArtwork(b,recordB);
         var artworkOk = recordA.HasArtwork && recordB.HasArtwork && recordA.IsSpinning && recordB.IsSpinning;
@@ -333,7 +350,7 @@ public partial class MainWindow : Window
         passed &= muteOk;
         var wheelCheck = await TestDeckWheel();
         passed &= wheelCheck.Passed;
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed, settingsOk, zoomOk, wheelCheck, crossfadeResponseMs, layoutOk, artworkOk, accountViewsOk, accountOk, tempoCheck, muteOk, rows, browserA, browserB, diagnostics = mixer.Diagnostics, error = mixer.Error }, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed, settingsOk, zoomOk, wheelCheck, crossfadeResponseMs, layoutOk, layoutSaveOk, layoutShareOk, artworkOk, accountViewsOk, accountOk, tempoCheck, muteOk, rows, browserA, browserB, diagnostics = mixer.Diagnostics, error = mixer.Error }, new JsonSerializerOptions { WriteIndented = true }));
         Close();
     }
 }

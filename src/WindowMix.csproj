@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WindowMix</AssemblyName>
     <Version>0.1.0</Version>
+    <Copyright>Copyright (c) 2026 Volodymyr Tyshkivskyi</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
@@ -18,5 +19,12 @@
     <EmbeddedResource Include="now-playing.js" />
     <EmbeddedResource Include="deck-transport.js" />
     <None Include="../funding.json" Link="funding.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(WindowMixDistribution)' == 'true'">
+    <DefineConstants>$(DefineConstants);WINDOWMIX_DISTRIBUTION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WindowMixDistribution)' == 'true'">
+    <EmbeddedResource Include="../scripts/DISTRIBUTION-TERMS.txt" LogicalName="WindowMix.DistributionTerms" />
+    <EmbeddedResource Include="../licenses/Windows-SDK-LICENSE.rtf" LogicalName="WindowMix.WindowsSdkLicense" />
   </ItemGroup>
 </Project>

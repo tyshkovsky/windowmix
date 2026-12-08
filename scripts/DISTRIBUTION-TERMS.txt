@@ -1,4 +1,5 @@
 WindowMix binary distribution — third-party terms
+Copyright (c) 2026 Volodymyr Tyshkivskyi
 
 WindowMix's original source remains under the MIT licence in LICENSE. These additional terms apply only to Microsoft's included Windows SDK components, Microsoft.Windows.SDK.NET.dll and WinRT.Runtime.dll. They do not restrict your MIT rights in the original WindowMix code.
 
@@ -8,4 +9,4 @@ Use the Microsoft components only as part of this application on Windows. Retain
 
 WindowMix is provided without warranties under its MIT licence. Microsoft components retain their own warranty disclaimers, limitations and applicable mandatory-law exceptions. The complete agreements control over this short explanation.
 
-This package is an internal release candidate until the publisher's distribution review is complete. End-user acceptance does not resolve or accept the publisher's own obligations on its behalf.
+The publisher's separate obligations under the Microsoft agreement remain in effect.

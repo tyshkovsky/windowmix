@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -15,8 +16,8 @@ public partial class MainWindow
     private readonly TextBlock MasterLabel = new();
     private bool updatingInspector;
     private string? layoutLoadError;
-    private readonly string layoutPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "layout.json");
-    private sealed record SavedLayout(int Version, bool Snap, Dictionary<string, LayoutRect> Controls);
+    private readonly string layoutPath;
+    private const string LayoutFileFilter = "WindowMix layouts (*.json)|*.json";
     private void BuildLayout()
     {
         LayoutHost.Content = board;
@@ -35,7 +36,7 @@ public partial class MainWindow
         board.Add("auto-fade", "Automatic transition", FadeButton, new(776, 692, 272, 64));
         board.Add("curve", "Fade curve: equal-power by default", Linear, new(1064, 692, 276, 64));
         BuildTempoControls();
-        LoadLayout();
+        if (!selfTest) LoadLayout();
         LayoutSelection.ItemsSource = board.Tiles;
         board.Changed += SyncInspector;
     }
@@ -65,17 +66,21 @@ public partial class MainWindow
     }
     private void ToggleLayout(object sender, RoutedEventArgs e)
     {
-        var editing = !board.Editing;
+        if (board.Editing && !SaveLayout()) return;
+        SetLayoutEditing(!board.Editing);
+    }
+    private void SetLayoutEditing(bool editing)
+    {
         // WebView2 owns a native window, so hide its pixels while positioning controls.
         // The same live browser instance and audio session are retained.
         a.Browser.Visibility = b.Browser.Visibility = editing ? Visibility.Hidden : Visibility.Visible;
         a.LayoutPlaceholder.Visibility = b.LayoutPlaceholder.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         board.SetEditing(editing);
         LayoutInspector.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
-        EditLayoutButton.Content = editing ? "Lock layout" : "Edit layout";
-        EditLayoutMenuItem.Header = editing ? "_Lock layout" : "_Edit layout";
-        if (!editing) SaveLayout();
-        else Status.Text = "Mixer tiles are locked while editing. MIDI remains active.";
+        LayoutFileButtons.Visibility = LayoutInspector.Visibility;
+        EditLayoutButton.Content = editing ? "Save and lock" : "Edit layout";
+        EditLayoutMenuItem.Header = editing ? "Save and _lock" : "_Edit layout";
+        if (editing) Status.Text = "Mixer tiles are locked while editing. MIDI remains active.";
     }
     private void SelectLayoutControl(object sender, SelectionChangedEventArgs e)
     {
@@ -111,26 +116,117 @@ public partial class MainWindow
     private void UpdateSnap(object sender, RoutedEventArgs e) => board.Snap = SnapLayout.IsChecked == true;
     private void ResetLayout(object sender, RoutedEventArgs e) { board.Reset(); SaveLayout(); }
     private void SaveLayoutClick(object sender, RoutedEventArgs e) => SaveLayout();
-    private void SaveLayout()
+    private bool SaveLayout() => WriteLayout(layoutPath, "Layout saved.", "save");
+
+    private void ExportLayoutClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export WindowMix layout",
+            FileName = "WindowMix-layout.json",
+            DefaultExt = ".json",
+            Filter = LayoutFileFilter,
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(this) == true)
+            WriteLayout(dialog.FileName, "Layout exported.", "export");
+    }
+
+    private void ImportLayoutClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import WindowMix layout",
+            Filter = LayoutFileFilter,
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) == true)
+            ImportLayout(dialog.FileName);
+    }
+
+    private bool WriteLayout(string path, string success, string action)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(layoutPath)!);
-            File.WriteAllText(layoutPath+".tmp", JsonSerializer.Serialize(new SavedLayout(1,board.Snap,board.Snapshot()), new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(layoutPath+".tmp", layoutPath, true);
-            Status.Text = "Layout saved. Your audio controls and MIDI mappings are unchanged.";
+            new LayoutFile(LayoutFile.CurrentVersion, board.Snap, board.Snapshot()).Write(path);
+            Status.Text = success;
+            return true;
         }
-        catch (Exception ex) { Status.Text = "Could not save layout: "+ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status.Text = $"Could not {action} layout: {ex.Message}";
+            return false;
+        }
     }
+
+    private bool ImportLayout(string path)
+    {
+        try
+        {
+            var imported = LayoutFile.Read(path);
+            if (!board.Tiles.Any(tile => imported.Controls.ContainsKey(tile.Id)))
+                throw new InvalidDataException("This layout does not contain any controls for this version of WindowMix.");
+            ApplySavedLayout(imported, resetMissing: true);
+            if (!board.Editing) SetLayoutEditing(true);
+            Status.Text = "Layout imported. Save it to use it next time.";
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        {
+            Status.Text = "Could not import layout: " + ex.Message;
+            return false;
+        }
+    }
+
+    private void ApplySavedLayout(LayoutFile layout, bool resetMissing = false)
+    {
+        board.Restore(layout.Controls, resetMissing);
+        board.Snap = layout.Snap;
+        SnapLayout.IsChecked = layout.Snap;
+    }
+
     private void LoadLayout()
     {
         if (!File.Exists(layoutPath)) return;
         try
         {
-            var saved = JsonSerializer.Deserialize<SavedLayout>(File.ReadAllText(layoutPath));
-            if (saved?.Version != 1) throw new InvalidDataException("Unsupported layout version.");
-            board.Restore(saved.Controls); board.Snap = saved.Snap; SnapLayout.IsChecked = board.Snap;
+            ApplySavedLayout(LayoutFile.Read(layoutPath));
         }
-        catch (Exception ex) { layoutLoadError = "Using default layout: "+ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        { layoutLoadError = "Using default layout: " + ex.Message; }
+    }
+
+    private bool RunLayoutSharingSelfTest(LayoutTile fader, LayoutRect sharedFader)
+    {
+        var folder = Path.GetDirectoryName(layoutPath)!;
+        var sharedPath = Path.Combine(folder, "shared-layout.json");
+        var partialPath = Path.Combine(folder, "partial-layout.json");
+        var savedBefore = File.ReadAllText(layoutPath);
+        var master = board.Tiles.Single(tile => tile.Id == "master");
+        var expectedSnap = !board.Snap;
+        try
+        {
+            fader.Place(sharedFader, false);
+            board.Snap = expectedSnap;
+            if (!WriteLayout(sharedPath, "Layout exported.", "export")) return false;
+            LoadLayout();
+            if (!ImportLayout(sharedPath) || !board.Editing || fader.Rectangle != sharedFader ||
+                board.Snap != expectedSnap || File.ReadAllText(layoutPath) != savedBefore) return false;
+
+            var partial = new LayoutFile(LayoutFile.CurrentVersion, expectedSnap,
+                new() { [fader.Id] = sharedFader, ["future-control"] = sharedFader });
+            partial.Write(partialPath);
+            master.Place(master.DefaultRectangle with { X = 24 }, false);
+            if (!ImportLayout(partialPath) || master.Rectangle != master.DefaultRectangle) return false;
+
+            (partial with { Controls = new() { ["future-control"] = sharedFader } }).Write(partialPath);
+            return !ImportLayout(partialPath) && fader.Rectangle == sharedFader &&
+                board.Snap == expectedSnap && File.ReadAllText(layoutPath) == savedBefore;
+        }
+        finally
+        {
+            LoadLayout();
+            if (board.Editing) SetLayoutEditing(false);
+        }
     }
 }
