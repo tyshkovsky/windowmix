@@ -5,7 +5,9 @@ WindowMix's original source remains under the MIT licence in LICENSE. These addi
 
 By choosing Agree and continue, you agree to comply with the accompanying Microsoft Windows SDK agreement, incorporated here in full in the Microsoft SDK agreement tab and licenses/Windows-SDK-LICENSE.rtf, with respect to the included Microsoft components. If you do not agree, exit and do not use this binary distribution.
 
-Use the Microsoft components only as part of this application on Windows. Retain all vendor copyright, trademark, patent and licence notices. Do not separately redistribute the components or imply Microsoft endorsement. If you redistribute this application, retain these terms, the complete Microsoft agreement and notices, and require your distributors and external end users to agree to terms protecting the Microsoft components at least as much as the Microsoft agreement. All other applicable conditions and restrictions in that agreement remain in effect.
+Use the Microsoft components only as part of this application on Windows. Retain all vendor copyright, trademark, patent and licence notices. Do not separately redistribute the components or imply Microsoft endorsement.
+
+If you intend to redistribute a package containing these Microsoft components, review and accept this agreement before distributing it. Pass along these terms and the complete Microsoft agreement and notices with the unmodified components. Require each distributor and external end user to agree to terms that protect the Microsoft components at least as much as the Microsoft agreement. Retain the setup and first-run agreement steps. All applicable requirements in section 2(a) of the Microsoft agreement remain in effect for distributors. Your MIT rights in the separately available WindowMix source remain as stated in LICENSE.
 
 WindowMix is provided without warranties under its MIT licence. Microsoft components retain their own warranty disclaimers, limitations and applicable mandatory-law exceptions. The complete agreements control over this short explanation.
 

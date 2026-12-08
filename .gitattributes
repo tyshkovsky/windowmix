@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.png binary
 *.rtf -text -diff
+licenses/Dotnet-LICENSE.txt -text -whitespace
+licenses/Dotnet-AppHost-10.0.15-NOTICES.txt -text -whitespace

@@ -10,8 +10,14 @@ WINDOWMIX FOR WINDOWS X64
 
 The ZIP also contains the optional Install-WindowMix.ps1, which offers a per-user
 Start menu shortcut. Run it from the extracted folder with PowerShell if your
-policy allows scripts. Use -CheckOnly to check prerequisites without installing
-anything. The portable app also works directly from the extracted folder.
+policy allows scripts. Setup shows the Windows SDK agreement before copying the
+app or creating the shortcut. Use -CheckOnly to check prerequisites. The
+portable app also works directly from the extracted folder.
+
+See docs/REDISTRIBUTION-COMPLIANCE.md for file origins and licence requirements.
+Anyone redistributing this package must first agree to the SDK terms and
+preserve the included terms and notices. You can share the official download
+link to let recipients obtain the package from the publisher.
 
 This edition is a Windows x64 beta. Keep the executable and its supporting files
 in the same folder. Windows may show a SmartScreen prompt for the unsigned beta.

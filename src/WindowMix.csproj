@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -27,4 +28,14 @@
     <EmbeddedResource Include="../scripts/DISTRIBUTION-TERMS.txt" LogicalName="WindowMix.DistributionTerms" />
     <EmbeddedResource Include="../licenses/Windows-SDK-LICENSE.rtf" LogicalName="WindowMix.WindowsSdkLicense" />
   </ItemGroup>
+  <Target Name="RemoveUnusedWebView2WinFormsReference" BeforeTargets="ResolveAssemblyReferences">
+    <!-- The WebView2 package adds both desktop adapters. WindowMix uses WPF. -->
+    <ItemGroup>
+      <Reference Remove="@(Reference->WithMetadataValue('Filename', 'Microsoft.Web.WebView2.WinForms'))" />
+    </ItemGroup>
+  </Target>
+  <Target Name="RecordWindowMixAppHostSourcePath" AfterTargets="Publish" Condition="'$(WindowMixAppHostSourcePathFile)' != ''">
+    <Error Condition="'$(AppHostSourcePath)' == ''" Text="The .NET app host source was not resolved." />
+    <WriteLinesToFile File="$(WindowMixAppHostSourcePathFile)" Lines="$(AppHostSourcePath)" Overwrite="true" />
+  </Target>
 </Project>

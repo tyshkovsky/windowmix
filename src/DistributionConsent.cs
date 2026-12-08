@@ -8,10 +8,10 @@ namespace WindowMix;
 
 internal static class DistributionConsent
 {
-    internal static bool EnsureAccepted()
+    internal static bool EnsureAccepted(bool reviewingForSetup)
     {
 #if !WINDOWMIX_DISTRIBUTION
-        return true;
+        return !reviewingForSetup;
 #else
         try
         {
@@ -22,7 +22,7 @@ internal static class DistributionConsent
             var fingerprint = Fingerprint(terms, license);
             var receipt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WindowMix", "third-party-terms.txt");
-            if (File.Exists(receipt) && File.ReadAllText(receipt) == fingerprint)
+            if (!reviewingForSetup && File.Exists(receipt) && File.ReadAllText(receipt) == fingerprint)
                 return true;
 
             var dialog = new Window { Title = "WindowMix — third-party terms", Width = 760, Height = 650, WindowStartupLocation = WindowStartupLocation.CenterScreen };
@@ -32,7 +32,7 @@ internal static class DistributionConsent
             var decline = new Button { Content = "Exit", Margin = new Thickness(8), IsCancel = true };
             buttons.Children.Add(decline); buttons.Children.Add(accept);
             DockPanel.SetDock(buttons, Dock.Bottom); panel.Children.Add(buttons);
-            var consent = new CheckBox { Content = "I agree to the third-party terms shown above.", Margin = new Thickness(0, 12, 0, 12) };
+            var consent = new CheckBox { Content = "I agree to the distribution terms and the Microsoft SDK agreement.", Margin = new Thickness(0, 12, 0, 12) };
             consent.Checked += (_, _) => accept.IsEnabled = true;
             consent.Unchecked += (_, _) => accept.IsEnabled = false;
             DockPanel.SetDock(consent, Dock.Bottom); panel.Children.Add(consent);
@@ -49,7 +49,7 @@ internal static class DistributionConsent
             File.WriteAllText(receipt, fingerprint);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             MessageBox.Show("The third-party terms could not be loaded or saved. Extract the complete release again.\n\n" + ex.Message, "WindowMix", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;

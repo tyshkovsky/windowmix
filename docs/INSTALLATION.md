@@ -12,7 +12,7 @@ The recommended beta system is Windows 11 x64. No administrator account is requi
 
 ## Optional Start menu setup
 
-The ZIP includes `Install-WindowMix.ps1`, a simple per-user setup script rather than a signed installer wizard. Run it with PowerShell from the extracted folder if your policy allows scripts. It checks .NET Desktop Runtime 10 and WebView2, offers missing Microsoft packages through `winget`, then copies the app to `%LOCALAPPDATA%\Programs\WindowMix\0.1.0` and creates a Start menu shortcut. It does not silently accept vendor agreements or overwrite an existing version. Use `-CheckOnly` to inspect prerequisites without installing anything. If scripts are restricted, use the portable instructions instead of weakening system policy.
+The ZIP includes `Install-WindowMix.ps1` for per-user setup. Run it with PowerShell from the extracted folder if your policy allows scripts. It checks .NET Desktop Runtime 10 and WebView2 and offers missing Microsoft packages through `winget`. Review the Windows SDK agreement and choose **Agree and continue** before setup copies the app to `%LOCALAPPDATA%\Programs\WindowMix\0.1.0` and creates a Start menu shortcut. Use `-CheckOnly` to inspect prerequisites. Where scripts are restricted, use the portable instructions.
 
 The installer path still needs a clean-PC test before public release. Offline users should obtain the two official runtime installers on a connected computer and transfer them with the ZIP. A browser named Edge is not proof that the WebView2 Runtime is installed.
 

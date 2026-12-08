@@ -35,7 +35,7 @@ jobs:
 
   draft-release:
     name: Create GitHub release draft
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && vars.WINDOWMIX_DESKTOP_REDISTRIBUTION_APPROVED == 'true'
     needs: build
     runs-on: windows-2025
     timeout-minutes: 30
@@ -63,7 +63,12 @@ jobs:
         run: |
           $assets = @(Get-ChildItem 'artifacts/release' -File | ForEach-Object FullName)
           if (!$assets) { throw 'There are no release assets.' }
-          $releaseOptions = @('--draft', '--verify-tag', '--generate-notes', '--title', "WindowMix $env:RELEASE_TAG")
+          $releaseOptions = @('--draft', '--verify-tag', '--title', "WindowMix $env:RELEASE_TAG")
+          if ($assets -like '*-win-x64.zip') {
+              $releaseOptions += @('--notes-file', 'docs/WINDOWS-RELEASE-NOTES.md')
+          } else {
+              $releaseOptions += '--generate-notes'
+          }
           if ($env:RELEASE_TAG -match '^v0\.' -or $env:RELEASE_TAG -match '-') { $releaseOptions += '--prerelease' }
           gh release create $env:RELEASE_TAG @assets @releaseOptions
           if ($LASTEXITCODE -ne 0) { throw "GitHub release draft failed ($LASTEXITCODE)." }

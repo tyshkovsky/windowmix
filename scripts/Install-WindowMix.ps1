@@ -12,6 +12,8 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
 $source = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\', '/')
 $requiredFiles = @(
     'WindowMix.exe', 'WindowMix.dll', 'WindowMix.deps.json', 'WindowMix.runtimeconfig.json',
+    'Microsoft.Windows.SDK.NET.dll', 'WinRT.Runtime.dll', 'Microsoft.Web.WebView2.Core.dll',
+    'Microsoft.Web.WebView2.Wpf.dll', 'WebView2Loader.dll',
     'DISTRIBUTION-TERMS.txt', 'licenses/Windows-SDK-LICENSE.rtf'
 )
 
@@ -101,6 +103,15 @@ if (!$hasDesktop -or !$hasWebView) {
     if (!$hasDesktop -or !$hasWebView) {
         throw 'The prerequisites are still unavailable. Restart Windows if Microsoft setup requested it, then use INSTALL.txt to verify both prerequisites.'
     }
+}
+
+$review = Start-Process -FilePath (Join-Path $source 'WindowMix.exe') -ArgumentList '--review-distribution-terms' -WorkingDirectory $source -Wait -PassThru
+if ($review.ExitCode -eq 2) {
+    Write-Output 'WindowMix setup ended before installation.'
+    return
+}
+if ($review.ExitCode -ne 0) {
+    throw "WindowMix could not complete its licence review (exit $($review.ExitCode)). Setup ended before installation."
 }
 
 [void][IO.Directory]::CreateDirectory($installRoot)

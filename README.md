@@ -4,7 +4,7 @@ WindowMix is a free, open-source two-deck mixer for Windows. Open a music websit
 
 **WindowMix 0.1.0 desktop source** · **Tab Crossfader 0.1.1 beta** · MIT
 
-The desktop app is available to [build from source](#build-from-source). A Windows executable is pending the [Microsoft SDK distribution review](docs/LICENSING-REVIEW.md).
+The Windows x64 beta is available on [GitHub Releases](https://github.com/tyshkovsky/windowmix/releases/tag/v0.1.0). See the [installation guide](docs/INSTALLATION.md) and [Microsoft SDK distribution review](docs/LICENSING-REVIEW.md).
 
 ![WindowMix playing two built-in demo loops with BPM badges, deck controls, and the crossfader centered](docs/images/desktop-preview.png)
 
@@ -21,7 +21,7 @@ The desktop app is available to [build from source](#build-from-source). A Windo
 
 | Package | Where to get it | Requirements |
 | --- | --- | --- |
-| WindowMix desktop beta | [Build from source](#build-from-source) | Windows x64, [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) |
+| WindowMix desktop beta | [0.1.0 release](https://github.com/tyshkovsky/windowmix/releases/tag/v0.1.0) · [Build from source](#build-from-source) | Windows x64, [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), [WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) |
 | Tab Crossfader | [0.1.1 release](https://github.com/tyshkovsky/windowmix/releases/tag/tab-crossfader-v0.1.1) | A current Chrome or Edge release with Chromium 116+ extension APIs |
 
 Use an up-to-date Windows 11 x64 PC for the desktop beta. It targets the Windows 10 build 19041 API baseline, with limited coverage across Windows versions, audio devices and drivers.
