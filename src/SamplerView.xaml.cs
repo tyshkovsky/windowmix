@@ -12,7 +12,9 @@ namespace WindowMix;
 public partial class SamplerView : UserControl, IDisposable
 {
     private readonly Func<SampleCaptureSource, CancellationToken, Task<SampleCapture>> startRecording;
-    private readonly Func<SamplerRender, ISamplerPreview> createPreview;
+    private readonly Func<SamplerRender, ISamplerPreview>? createPreview;
+    private readonly Func<StemMixSource, ISamplerPreview>? createStemPreview;
+    private readonly Func<SamplerPreviewSource, ISamplerPreview> createTransportPreview;
     private readonly string dragFolder;
     private readonly DispatcherTimer recordTimer;
     private readonly DispatcherTimer renderDelay;
@@ -28,18 +30,25 @@ public partial class SamplerView : UserControl, IDisposable
     private TimeSpan? lastTransportFrame;
     private int previewRequest;
     private bool preparingPreview;
-    private double? resumeFrame;
-    private (SampleRange Source, int Offset, int OutputFrames) previewRange;
-    private (SampleWave Take, SampleRange Range, double Speed, Task<SamplerRender> Task, CancellationTokenSource Cancel)? renderCache;
-    private (SampleRange Range, double Speed, string Name, string Path)? lastDrag;
+    private (double Frame, SampleRange Range)? previewResume;
+    private SampleRange previewSourceRange;
+    private SamplerPreviewTimeline previewTimeline;
+    private SamplerPreviewSource? previewAudio;
+    private CancellationTokenSource? previewPreparation;
+    private (SampleWave Take, SampleRange Range, double Speed, long StemRevision, Task<SamplerRender> Task, CancellationTokenSource Cancel)? renderCache;
+    private (SampleRange Range, double Speed, long StemRevision, string Name, string Path)? lastDrag;
 
     internal SamplerView(Func<SampleCaptureSource, CancellationToken, Task<SampleCapture>> startRecording, string dragFolder,
-        Func<SamplerRender, ISamplerPreview>? createPreview = null)
+        Func<SamplerRender, ISamplerPreview>? createPreview = null, Func<StemMixSource, ISamplerPreview>? createStemPreview = null,
+        Func<SamplerPreviewSource, ISamplerPreview>? createTransportPreview = null)
     {
         this.startRecording = startRecording;
         this.dragFolder = dragFolder;
-        this.createPreview = createPreview ?? (rendered => new SamplerPreview(rendered));
+        this.createPreview = createPreview;
+        this.createStemPreview = createStemPreview;
+        this.createTransportPreview = createTransportPreview ?? (source => new SamplerPreview(source));
         InitializeComponent();
+        Focusable = true;
         recordTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
         recordTimer.Tick += async (_, _) => await RefreshRecording();
         renderDelay = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(130) };
@@ -49,10 +58,12 @@ public partial class SamplerView : UserControl, IDisposable
         PreviewSpeed.ValueChanged += (_, _) => SpeedChanged();
         Waveform.SelectionChanged += ApplyWaveformSelection;
         Waveform.ExportRequested += DragSelection;
+        Waveform.CueRequested += PlaceCue;
         Loaded += (_, _) => SyncTransportRendering();
         Unloaded += (_, _) => SetTransportRendering(false);
         IsVisibleChanged += (_, _) => SyncTransportRendering();
         Cassette.IsVisibleChanged += (_, _) => SyncTransportRendering();
+        RefreshHistoryPicker();
     }
 
     internal event Action? HostToggleRequested;
@@ -76,11 +87,11 @@ public partial class SamplerView : UserControl, IDisposable
         await BeginRecording();
     }
 
-    private async Task BeginRecording()
+    private async Task BeginRecording(bool append = false)
     {
-        if (connecting is not null || finishing || grabbing) return;
-
-        CancelStemSplit();
+        if (closed || connecting is not null || recording is not null || finishing || grabbing || stemSplit is not null) return;
+        if (append && !CanContinueRecording) return;
+        appendTarget = append ? sample : null;
         StopPreview();
         CancelRender();
         using var request = new CancellationTokenSource();
@@ -94,18 +105,23 @@ public partial class SamplerView : UserControl, IDisposable
         try
         {
             var started = await startRecording(source, request.Token);
-            if (closed) { started.Dispose(); return; }
+            if (closed || request.IsCancellationRequested)
+            {
+                started.Dispose();
+                if (!closed) RestoreCanceledRecording();
+                return;
+            }
             recording = started;
             Cassette.SetTransportPosition(0);
-            SamplerStatus.Text = "Recording at the current playback speed.";
+            SamplerStatus.Text = append ? "Recording at the end of the selected take." : "Recording a new take.";
             recordTimer.Start();
         }
         catch (Exception ex)
         {
             if (!closed)
             {
-                RestoreFinishedWaveform();
-                SamplerStatus.Text = "Could not start recording. " + ex.Message;
+                RestoreCanceledRecording();
+                if (!request.IsCancellationRequested) SamplerStatus.Text = "Could not start recording. " + ex.Message;
             }
         }
         finally
@@ -123,7 +139,8 @@ public partial class SamplerView : UserControl, IDisposable
         var columns = (int)Math.Clamp(Waveform.ActualWidth, 100, 800);
         var peaks = current.GetLivePeaks(columns, out var duration);
         Waveform.SetLivePeaks(peaks, duration);
-        if (current.HasStopped || elapsed >= SampleCapture.MaximumSeconds) await FinishRecording();
+        if (current.HasStopped || elapsed + (appendTarget?.DurationSeconds ?? 0) >= SampleCapture.MaximumSeconds)
+            await FinishRecording();
     }
 
     private async Task FinishRecording()
@@ -136,14 +153,27 @@ public partial class SamplerView : UserControl, IDisposable
         UpdateButtons();
         try
         {
-            var take = await current.StopAsync();
+            var incoming = await current.StopAsync();
             if (closed) return;
-            var peaks = await Task.Run(() => take.GetEnvelope(640));
+            var previous = appendTarget;
+            var (take, peaks) = await Task.Run(() =>
+            {
+                var complete = previous?.Append(incoming, previous.SampleRate * SampleCapture.MaximumSeconds) ?? incoming;
+                return (complete, complete.GetEnvelope(640));
+            });
             if (closed) return;
-            LoadSample(take, peaks, (SampleCaptureSource)CaptureSource.SelectedIndex);
-            showingGrab = false;
-            manualTake = null;
-            SamplerStatus.Text = "Recording ready.";
+            var source = (SampleCaptureSource)CaptureSource.SelectedIndex;
+            if (previous != null)
+            {
+                if (!ReferenceEquals(sample, previous)) throw new InvalidOperationException("The selected take changed.");
+                CommitContinuedTake(take, peaks, source);
+                SamplerStatus.Text = "Recording appended. The new section is selected.";
+            }
+            else
+            {
+                CommitCompletedTake(take, peaks, source, isGrab: false);
+                SamplerStatus.Text = "New recording ready.";
+            }
         }
         catch (Exception ex)
         {
@@ -156,6 +186,7 @@ public partial class SamplerView : UserControl, IDisposable
         finally
         {
             current.Dispose();
+            appendTarget = null;
             finishing = false;
             if (!closed) UpdateButtons();
         }
@@ -170,6 +201,7 @@ public partial class SamplerView : UserControl, IDisposable
     private void DisplaySample(SampleWave take, SamplePeak[] peaks, SampleCaptureSource source)
     {
         var label = source switch { SampleCaptureSource.DeckA => "Deck A", SampleCaptureSource.DeckB => "Deck B", _ => "Mix" };
+        ResetCue();
         sample = take;
         takeSource = source;
         finishedPeaks = peaks;
@@ -219,6 +251,8 @@ public partial class SamplerView : UserControl, IDisposable
 
     private void SetSelectionFrames(SampleWave take, int firstFrame, int lastFrame)
     {
+        ResetCue();
+        (firstFrame, lastFrame) = ConstrainStemSelection(take, firstFrame, lastFrame);
         changingSelection = true;
         TrimStart.Value = firstFrame / (double)take.SampleRate;
         TrimEnd.Value = lastFrame / (double)take.SampleRate;
@@ -232,15 +266,40 @@ public partial class SamplerView : UserControl, IDisposable
         StartTime.Text = FormatTime(TrimStart.Value, true);
         EndTime.Text = FormatTime(TrimEnd.Value, true);
         Waveform.SetSelection(TrimStart.Value / take.DurationSeconds, TrimEnd.Value / take.DurationSeconds, 1d / take.FrameCount);
+        SyncStemSelection(take);
     }
 
     private static string FormatTime(double seconds, bool detailed) =>
         TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(detailed ? @"mm\:ss\.fff" : @"mm\:ss", CultureInfo.InvariantCulture);
 
-    private async void TogglePreview(object sender, RoutedEventArgs e)
+    internal bool CanTogglePreview => !closed && PreviewButton.IsEnabled;
+
+    internal async void TogglePreviewFromKey() => await TogglePreviewTransport();
+
+    private async void TogglePreview(object sender, RoutedEventArgs e) => await TogglePreviewTransport();
+
+    private async Task TogglePreviewTransport()
     {
-        if (output is not null || preparingPreview || resumeFrame.HasValue) { StopPreview(); return; }
+        if (output is not null || preparingPreview || previewResume.HasValue) { StopPreview(); return; }
         await StartPreview();
+    }
+
+    private void LoopChanged(object sender, RoutedEventArgs e)
+    {
+        if (previewAudio is { } audio) audio.Loop = LoopToggle.IsChecked == true;
+    }
+
+    private async void PlayFromHere(object sender, RoutedEventArgs e) => await PlayCue();
+
+    private async Task PlayCue()
+    {
+        if (sample is not { } take || !PreviewButton.IsEnabled || cueFrame is not { } cue) return;
+        var active = CaptureStemMix(take)?.OriginalRange ?? take.FullRange;
+        cue = Math.Clamp(cue, active.StartFrame, active.EndFrame - 1);
+        var selection = Selection(take);
+        var end = cue >= selection.StartFrame && cue < selection.EndFrame ? selection.EndFrame : active.EndFrame;
+        StopPreview();
+        await StartPreview(initialRange: new SampleRange(cue, end));
     }
 
     private double Speed => Math.Round(PreviewSpeed.Value, 2);
@@ -250,13 +309,14 @@ public partial class SamplerView : UserControl, IDisposable
     private void SpeedChanged()
     {
         SpeedValue.Text = $"{Speed:0.##}×";
-        if (sample is { } take && (output is not null || preparingPreview || resumeFrame.HasValue))
+        if (sample is { } take && (output is not null || preparingPreview || previewResume.HasValue))
         {
             RefreshPreviewPosition();
-            var sourceFrame = (Waveform.PreviewPosition ?? TrimStart.Value / take.DurationSeconds) * take.FrameCount;
+            var range = previewResume?.Range ?? previewSourceRange;
+            var sourceFrame = (Waveform.PreviewPosition ?? range.StartFrame / (double)take.FrameCount) * take.FrameCount;
             StopPreview();
-            resumeFrame = sourceFrame;
-            Waveform.SetPreviewPosition(sourceFrame / take.FrameCount);
+            previewResume = (sourceFrame, range);
+            SetPlaybackPosition(sourceFrame / take.FrameCount);
             PreviewButton.Content = "Stop preview";
         }
         QueueRender();
@@ -265,7 +325,9 @@ public partial class SamplerView : UserControl, IDisposable
     private void QueueRender()
     {
         CancelRender();
-        if (sample is not null && (Speed != 1 || resumeFrame.HasValue))
+        // Stem previews stream from the lanes. Only the original waveform needs
+        // a speed-adjusted drag buffer prepared ahead of a drag gesture.
+        if (sample is not null && (previewResume.HasValue || !StemMixerActive && Speed != 1))
             renderDelay.Start();
     }
 
@@ -278,60 +340,91 @@ public partial class SamplerView : UserControl, IDisposable
         cache.Cancel.Dispose();
     }
 
-    private Task<SamplerRender> GetRender(SampleWave take, SampleRange range, double speed)
+    private Task<SamplerRender> GetRender(SampleWave take, SampleRange range, double speed, StemMixPlan? mix)
     {
-        if (speed == 1) return Task.FromResult(new SamplerRender(take, range));
-        if (renderCache is { } current && ReferenceEquals(current.Take, take) && current.Range == range && current.Speed == speed)
+        if (speed == 1 && mix is null) return Task.FromResult(new SamplerRender(take, range));
+        var revision = stemMixRevision;
+        if (renderCache is { } current && ReferenceEquals(current.Take, take) && current.Range == range &&
+            current.Speed == speed && current.StemRevision == revision)
             return current.Task;
         CancelRender();
         var cancel = new CancellationTokenSource();
         var token = cancel.Token;
-        var job = Task.Run(() => SamplerSpeed.Render(take, range, speed, token), token);
-        renderCache = (take, range, speed, job, cancel);
+        var job = Task.Run(() => mix?.Render(range, speed, token) ?? SamplerSpeed.Render(take, range, speed, token), token);
+        renderCache = (take, range, speed, revision, job, cancel);
         return job;
     }
 
     private async Task PrepareAfterEdit()
     {
         renderDelay.Stop();
-        if (resumeFrame is { } position)
+        if (previewResume is { } resume)
         {
-            resumeFrame = null;
-            await StartPreview(position);
+            previewResume = null;
+            await StartPreview(resume.Frame, resume.Range);
             return;
         }
         if (sample is not { } take) return;
-        try { await GetRender(take, Selection(take), Speed); }
+        try { await GetRender(take, Selection(take), Speed, CaptureStemMix(take)); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!closed) SamplerStatus.Text = "Could not render this speed. " + ex.Message; }
     }
 
-    private async Task StartPreview(double? resumeAt = null)
+    private async Task StartPreview(double? resumeAt = null, SampleRange? initialRange = null)
     {
         if (sample is not { } take || !PreviewButton.IsEnabled) return;
         var request = ++previewRequest;
-        var range = Selection(take);
+        using var preparation = new CancellationTokenSource();
+        previewPreparation = preparation;
+        var loopRange = Selection(take);
+        var range = initialRange ?? loopRange;
         var speed = Speed;
         preparingPreview = true;
         PreviewButton.Content = "Stop preview";
         var sourceFrame = resumeAt ?? range.StartFrame;
-        Waveform.SetPreviewPosition(sourceFrame / take.FrameCount);
+        previewSourceRange = range;
+        SetPlaybackPosition(sourceFrame / take.FrameCount);
         Cassette.SetTransportPosition(sourceFrame / take.SampleRate);
         try
         {
-            var rendered = await GetRender(take, range, speed);
-            if (closed || request != previewRequest) return;
-            var frames = rendered.Range.FrameCount;
-            var offset = resumeAt is { } frame
-                ? (int)Math.Clamp(Math.Round((frame - range.StartFrame) * frames / range.FrameCount), 0, frames - 1)
-                : 0;
-            var device = createPreview(rendered with { Range = rendered.Range with { StartFrame = rendered.Range.StartFrame + offset } });
+            var mix = CaptureStemMix(take);
+            var intro = SamplerPreviewSpan.Create(range, speed, sourceFrame);
+            var repeat = SamplerPreviewSpan.Create(loopRange, speed, loopRange.StartFrame);
+            ISamplerPreview device;
+            if (mix is not null)
+            {
+                var (source, audio) = await Task.Run(() => OpenStemTransport(mix, intro, repeat, speed), preparation.Token);
+                if (closed || request != previewRequest)
+                {
+                    audio.Dispose();
+                    return;
+                }
+                previewAudio = audio;
+                audio.Loop = LoopToggle.IsChecked == true;
+                if (CaptureStemMix(take) is { } current) source.SetRouting(current.Routing);
+                device = createStemPreview?.Invoke(source) ?? createTransportPreview(audio);
+                stemPlaybackSource = source;
+            }
+            else
+            {
+                var repeated = await GetRender(take, loopRange, speed, null);
+                if (closed || request != previewRequest) return;
+                var first = range == loopRange ? repeated : await Task.Run(
+                    () => SamplerSpeed.Render(take, range, speed, preparation.Token), preparation.Token);
+                if (closed || request != previewRequest) return;
+                first = first with { Range = first.Range with { StartFrame = first.Range.StartFrame + intro.Offset } };
+                var audio = new SamplerPreviewSource(first, repeated, LoopToggle.IsChecked == true);
+                previewAudio = audio;
+                device = createPreview?.Invoke(first) ?? createTransportPreview(audio);
+            }
             output = device;
-            previewRange = (range, offset, frames);
+            var timeline = new SamplerPreviewTimeline(intro, repeat);
+            previewTimeline = timeline;
             device.PlaybackStopped += (_, result) => Dispatcher.BeginInvoke(() =>
             {
                 if (!ReferenceEquals(output, device)) return;
-                StopPreview(result.Exception is null ? range.EndFrame / (double)take.FrameCount : null);
+                StopPreview(result.Exception is null
+                    ? timeline.Locate(device.PositionFrames, atAudioEnd: true).Frame / take.FrameCount : null);
                 if (result.Exception != null) SamplerStatus.Text = "Preview stopped. " + result.Exception.Message;
             });
             device.Play();
@@ -344,7 +437,30 @@ public partial class SamplerView : UserControl, IDisposable
             StopPreview();
             SamplerStatus.Text = "Preview unavailable. " + ex.Message;
         }
-        finally { if (request == previewRequest) preparingPreview = false; }
+        finally
+        {
+            if (ReferenceEquals(previewPreparation, preparation)) previewPreparation = null;
+            if (request == previewRequest) preparingPreview = false;
+        }
+    }
+
+    private static (StemMixSource Intro, SamplerPreviewSource Audio) OpenStemTransport(StemMixPlan mix,
+        SamplerPreviewSpan intro, SamplerPreviewSpan repeat, double speed)
+    {
+        var first = mix.Open(intro.Range, speed, intro.Offset);
+        StemMixSource? repeated = null;
+        try
+        {
+            if (intro.Range != repeat.Range)
+                repeated = mix.Open(repeat.Range, speed);
+            return (first, new SamplerPreviewSource(first, repeated, loop: false));
+        }
+        catch
+        {
+            first.Dispose();
+            repeated?.Dispose();
+            throw;
+        }
     }
 
     private void SyncTransportRendering() => SetTransportRendering(IsLoaded && IsVisible &&
@@ -377,10 +493,10 @@ public partial class SamplerView : UserControl, IDisposable
         if (output is not { } device || sample is not { } take) return;
         try
         {
-            var (range, offset, total) = previewRange;
-            var fraction = Math.Clamp((offset + device.PositionFrames) / total, 0, 1);
-            var sourceFrame = range.StartFrame + range.FrameCount * fraction;
-            Waveform.SetPreviewPosition(sourceFrame / take.FrameCount);
+            var position = device.PositionFrames;
+            var (range, sourceFrame) = previewTimeline.Locate(position, position >= (previewAudio?.FramesRead ?? 0));
+            previewSourceRange = range;
+            SetPlaybackPosition(sourceFrame / take.FrameCount);
             Cassette.SetTransportPosition(sourceFrame / take.SampleRate);
         }
         catch (Exception ex)
@@ -394,15 +510,28 @@ public partial class SamplerView : UserControl, IDisposable
     {
         previewRequest++;
         preparingPreview = false;
-        resumeFrame = null;
+        previewResume = null;
+        previewPreparation?.Cancel();
         var device = output;
+        var audio = previewAudio;
         output = null;
+        previewAudio = null;
+        stemPlaybackSource = null;
         SyncTransportRendering();
-        device?.Dispose();
-        Waveform.SetPreviewPosition(position);
+        try { device?.Dispose(); }
+        finally { audio?.Dispose(); }
+        SetPlaybackPosition(position);
         if (position is { } finished && sample is { } take)
             Cassette.SetTransportPosition(finished * take.DurationSeconds);
         PreviewButton.Content = "Play selection";
+    }
+
+    private double CurrentGateReductionDb(int index) => output is null ? 0 : previewAudio?.GateReductionDb(index) ?? 0;
+
+    private void SetPlaybackPosition(double? position)
+    {
+        Waveform.SetPreviewPosition(position);
+        SetStemPreviewPosition(position);
     }
 
     private string WavName()
@@ -432,12 +561,13 @@ public partial class SamplerView : UserControl, IDisposable
     {
         var range = Selection(take);
         var speed = Speed;
+        var mix = CaptureStemMix(take);
         SamplerRender rendered;
-        try { rendered = await GetRender(take, range, speed); }
+        try { rendered = await GetRender(take, range, speed, mix); }
         catch (OperationCanceledException)
         {
             // The chosen file still belongs to the range and speed at the time of Save.
-            rendered = await Task.Run(() => SamplerSpeed.Render(take, range, speed));
+            rendered = await Task.Run(() => mix?.Render(range, speed, CancellationToken.None) ?? SamplerSpeed.Render(take, range, speed));
         }
         await Task.Run(() => rendered.Wave.WriteWav(destination, rendered.Range, overwrite: true));
     }
@@ -450,21 +580,23 @@ public partial class SamplerView : UserControl, IDisposable
             var name = WavName();
             var selection = Selection(take);
             var speed = Speed;
-            var render = GetRender(take, selection, speed);
+            var revision = stemMixRevision;
+            var render = GetRender(take, selection, speed, CaptureStemMix(take));
             if (!render.IsCompleted)
             {
                 SamplerStatus.Text = "Rendering the selected speed…";
                 await render;
-                if (closed || !ReferenceEquals(sample, take) || Selection(take) != selection || Speed != speed) return;
-                if (Mouse.LeftButton != MouseButtonState.Pressed)
+                if (closed || !ReferenceEquals(sample, take) || Selection(take) != selection || Speed != speed ||
+                    stemMixRevision != revision) return;
+                if (testDropTarget is null && Mouse.LeftButton != MouseButtonState.Pressed)
                 {
                     SamplerStatus.Text = "WAV ready. Grab the highlight again to drop it.";
                     return;
                 }
             }
             var data = PrepareSelectionDrag(take, name);
-            var effect = DragDrop.DoDragDrop(Waveform, data, DragDropEffects.Copy);
-            if (effect == DragDropEffects.Copy) SamplerStatus.Text = "Dropped " + name;
+            var effect = SendSamplerDrop(Waveform, data);
+            SamplerStatus.Text = effect == DragDropEffects.Copy ? "Dropped " + name : "Drop canceled. Selection retained.";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { SamplerStatus.Text = "Could not drag the WAV. " + ex.Message; }
@@ -474,13 +606,15 @@ public partial class SamplerView : UserControl, IDisposable
     {
         var selection = Selection(take);
         var speed = Speed;
-        if (lastDrag is { } previous && previous.Range == selection && previous.Speed == speed && previous.Name == name && File.Exists(previous.Path))
+        var revision = stemMixRevision;
+        if (lastDrag is { } previous && previous.Range == selection && previous.Speed == speed &&
+            previous.StemRevision == revision && previous.Name == name && File.Exists(previous.Path))
             return CreateFileDrop(previous.Path);
         // OLE drag must start while the button is down. The selection is normally
         // rendered in the background before the next gesture.
-        var rendered = GetRender(take, selection, speed).GetAwaiter().GetResult();
+        var rendered = GetRender(take, selection, speed, CaptureStemMix(take)).GetAwaiter().GetResult();
         var path = WriteDragFile(dragFolder, name, rendered.Wave, rendered.Range);
-        lastDrag = (selection, speed, name, path);
+        lastDrag = (selection, speed, revision, name, path);
         return CreateFileDrop(path);
     }
 
@@ -503,11 +637,13 @@ public partial class SamplerView : UserControl, IDisposable
         SyncTransportRendering();
         var hasSelection = sample is not null && !active && !busy;
         CaptureSource.IsEnabled = !active && !busy;
-        RecordButton.IsEnabled = !busy;
-        RecordButton.Content = active ? "Stop recording" : "Record";
+        RecordButton.IsEnabled = !busy && stemSplit is null;
+        RecordButton.Content = active ? "Stop recording" : "Record New";
         GrabRecentButton.IsEnabled = !active && !busy && grabFromHistory is not null;
-        RestoreRecordingButton.Visibility = showingGrab && manualTake.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        RestoreRecordingButton.Visibility = showingGrab && takeHistory.Exists(edit => !edit.IsGrab)
+            ? Visibility.Visible : Visibility.Collapsed;
         RestoreRecordingButton.IsEnabled = !active && !busy;
+        TakeHistory.IsEnabled = CanBrowseHistory;
         TrimStart.IsEnabled = TrimEnd.IsEnabled = hasSelection;
         PreviewButton.IsEnabled = SaveButton.IsEnabled = SampleName.IsEnabled = hasSelection;
         PreviewSpeed.IsEnabled = ResetSpeedButton.IsEnabled = !active && !busy;

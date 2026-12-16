@@ -30,6 +30,11 @@ public partial class App : Application
             SamplerView.RunSelfTest(this);
             return;
         }
+        if (e.Args.Contains("--sampler-loop-self-test", StringComparer.Ordinal))
+        {
+            SamplerView.RunLoopTransportSelfTest(this);
+            return;
+        }
         if (e.Args.Contains("--stem-self-test", StringComparer.Ordinal))
         {
             SamplerView.RunStemSelfTest(this);

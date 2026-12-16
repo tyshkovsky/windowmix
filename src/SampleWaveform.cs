@@ -29,7 +29,9 @@ public sealed class SampleWaveform : FrameworkElement
     private double capturedSeconds;
     private Gesture gesture;
     private Point origin;
+    private (double Left, double Right) dragRange;
     private bool hasMoved;
+    private bool hasSlid;
 
     public SampleWaveform()
     {
@@ -47,6 +49,7 @@ public sealed class SampleWaveform : FrameworkElement
 
     internal event Action<double, double>? SelectionChanged;
     internal event Action? ExportRequested;
+    internal event Action<double>? CueRequested;
 
     internal double CapturedSeconds => live ? capturedSeconds : 0;
     internal bool HasLiveSignal => live && Array.Exists(peaks, peak => peak.Minimum != 0 || peak.Maximum != 0);
@@ -201,7 +204,7 @@ public sealed class SampleWaveform : FrameworkElement
         {
             Gesture.TrimStart or Gesture.TrimEnd => Cursors.SizeWE,
             Gesture.Select => Cursors.Cross,
-            Gesture.Export => Cursors.Hand,
+            Gesture.Slide => Cursors.SizeAll,
             _ => Cursors.Arrow
         };
         e.Handled = true;
@@ -210,53 +213,90 @@ public sealed class SampleWaveform : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
-        origin = e.GetPosition(this);
-        gesture = GetGesture(origin.X, Keyboard.Modifiers);
-        hasMoved = false;
-        if (gesture == Gesture.None) return;
-        if (!CaptureMouse())
-        {
-            gesture = Gesture.None;
-            return;
-        }
-        e.Handled = true;
+        if (!BeginPointerGesture(e.GetPosition(this), Keyboard.Modifiers)) return;
+        if (CaptureMouse()) e.Handled = true;
+        else EndGesture();
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (gesture == Gesture.None) return;
-        if (e.LeftButton != MouseButtonState.Pressed)
-        {
-            EndGesture();
-            return;
-        }
-
-        var point = e.GetPosition(this);
-        if (!hasMoved)
-        {
-            hasMoved = Math.Abs(point.X - origin.X) >= SystemParameters.MinimumHorizontalDragDistance ||
-                (gesture == Gesture.Export && Math.Abs(point.Y - origin.Y) >= SystemParameters.MinimumVerticalDragDistance);
-            if (!hasMoved) return;
-        }
-
-        e.Handled = true;
-        if (gesture == Gesture.Export)
-        {
-            EndGesture();
-            if (Keyboard.Modifiers == ModifierKeys.None) ExportRequested?.Invoke();
-            return;
-        }
-        ApplySelectionGesture(gesture, origin.X, point.X);
+        if (MovePointerGesture(e.GetPosition(this), e.LeftButton == MouseButtonState.Pressed, Keyboard.Modifiers))
+            e.Handled = true;
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (gesture == Gesture.None) return;
-        if (hasMoved) ApplySelectionGesture(gesture, origin.X, e.GetPosition(this).X);
+        if (CompletePointerGesture(e.GetPosition(this))) e.Handled = true;
+    }
+
+    internal bool BeginPointerGesture(Point point, ModifierKeys modifiers)
+    {
+        if (!ContainsPoint(point)) return false;
+        gesture = GetGesture(point.X, modifiers);
+        if (gesture == Gesture.None) return false;
+        origin = point;
+        dragRange = (start, end);
+        hasMoved = hasSlid = false;
+        return true;
+    }
+
+    internal bool MovePointerGesture(Point point, bool leftButtonPressed, ModifierKeys modifiers)
+    {
+        if (gesture == Gesture.None) return false;
+        if (!leftButtonPressed)
+        {
+            EndGesture();
+            return false;
+        }
+        hasMoved |= MovedFromOrigin(point);
+        if (!hasMoved) return false;
+
+        if (gesture != Gesture.Slide)
+        {
+            ApplySelectionGesture(gesture, origin.X, point.X);
+        }
+        else if (ContainsPoint(point))
+        {
+            ApplySlide(point.X);
+        }
+        else if (modifiers == ModifierKeys.None && BeyondExportBoundary(point))
+        {
+            // Keep the last in-bounds edit and finish mouse capture before entering the native drag loop.
+            EndGesture();
+            ExportRequested?.Invoke();
+        }
+        return true;
+    }
+
+    internal bool CompletePointerGesture(Point point)
+    {
+        if (gesture == Gesture.None) return false;
+        var click = !hasMoved && !MovedFromOrigin(point);
+        if (!click)
+        {
+            if (gesture != Gesture.Slide) ApplySelectionGesture(gesture, origin.X, point.X);
+            else if (ContainsPoint(point)) ApplySlide(point.X);
+        }
         EndGesture();
-        e.Handled = true;
+        if (click && ContainsPoint(point)) CueRequested?.Invoke(Math.Clamp(point.X / ActualWidth, 0, 1));
+        return true;
+    }
+
+    private bool MovedFromOrigin(Point point) =>
+        Math.Abs(point.X - origin.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+        Math.Abs(point.Y - origin.Y) >= SystemParameters.MinimumVerticalDragDistance;
+
+    private bool ContainsPoint(Point point) =>
+        point.X >= 0 && point.X <= ActualWidth && point.Y >= 0 && point.Y <= ActualHeight;
+
+    private bool BeyondExportBoundary(Point point)
+    {
+        var horizontalMargin = SystemParameters.MinimumHorizontalDragDistance;
+        var verticalMargin = SystemParameters.MinimumVerticalDragDistance;
+        return point.X <= -horizontalMargin || point.X >= ActualWidth + horizontalMargin ||
+            point.Y <= -verticalMargin || point.Y >= ActualHeight + verticalMargin;
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
@@ -280,7 +320,7 @@ public sealed class SampleWaveform : FrameworkElement
         var rightDistance = Math.Abs(x - right);
         if (Math.Min(leftDistance, rightDistance) <= grip)
             return leftDistance <= rightDistance ? Gesture.TrimStart : Gesture.TrimEnd;
-        return within ? Gesture.Export : Gesture.Select;
+        return within ? Gesture.Slide : Gesture.Select;
     }
 
     internal void ApplySelectionGesture(Gesture action, double originX, double currentX)
@@ -317,6 +357,32 @@ public sealed class SampleWaveform : FrameworkElement
         }
     }
 
+    private void ApplySlide(double x)
+    {
+        var horizontal = x - origin.X;
+        if (!hasSlid && Math.Abs(horizontal) < SystemParameters.MinimumHorizontalDragDistance) return;
+        hasSlid = true;
+        var shift = horizontal / ActualWidth;
+        var (left, right) = dragRange;
+        if (minimumFraction <= 0)
+        {
+            shift = Math.Clamp(shift, -left, 1 - right);
+            ChangeSelection(left + shift, right + shift);
+            return;
+        }
+
+        // Both samplers pass one source frame as the minimum trim. Round one displacement
+        // and move the whole range so half-frame ties cannot change the selected length.
+        var frames = (int)Math.Round(1 / minimumFraction);
+        var first = (int)Math.Round(left * frames);
+        var last = (int)Math.Round(right * frames);
+        var moved = Math.Clamp((int)Math.Round(shift * frames, MidpointRounding.AwayFromZero), -first, frames - last);
+        var nextFirst = first + moved;
+        var nextLast = last + moved;
+        if ((int)Math.Round(start * frames) == nextFirst && (int)Math.Round(end * frames) == nextLast) return;
+        ChangeSelection(nextFirst / (double)frames, nextLast / (double)frames);
+    }
+
     private void ChangeSelection(double left, double right)
     {
         if (start == left && end == right) return;
@@ -337,7 +403,7 @@ public sealed class SampleWaveform : FrameworkElement
         Select,
         TrimStart,
         TrimEnd,
-        Export
+        Slide
     }
 
     private static Brush CreateBrush(string color)

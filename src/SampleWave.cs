@@ -53,6 +53,18 @@ internal sealed class SampleWave
         return range;
     }
 
+    internal SampleWave Append(SampleWave suffix, int maximumFrames)
+    {
+        if (suffix.SampleRate != SampleRate || suffix.Channels != Channels)
+            throw new InvalidOperationException("The recording format changed. Use Record New to keep the new format.");
+        if (maximumFrames <= FrameCount) throw new InvalidOperationException("This take is full. Use Record New.");
+        var frames = Math.Min(suffix.FrameCount, maximumFrames - FrameCount);
+        var joined = new byte[checked(pcm.Length + frames * bytesPerFrame)];
+        pcm.CopyTo(joined, 0);
+        suffix.pcm.AsSpan(0, frames * bytesPerFrame).CopyTo(joined.AsSpan(pcm.Length));
+        return new SampleWave(joined, SampleRate, Channels);
+    }
+
     public Stream OpenPcmStream(SampleRange range)
     {
         ValidateRange(range);

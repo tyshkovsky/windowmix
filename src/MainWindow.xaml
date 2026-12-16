@@ -1,5 +1,5 @@
 <Window x:Class="WindowMix.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="WindowMix - customizable mixer" Width="1440" Height="980" MinWidth="860" MinHeight="620" Background="{DynamicResource Wm.Window}" Foreground="{DynamicResource Wm.Text}" FontFamily="Segoe UI" Loaded="OnLoaded" Closed="OnClosed">
+ Title="WindowMix - customizable mixer" Icon="WindowMix.ico" Width="1440" Height="980" MinWidth="860" MinHeight="620" Background="{DynamicResource Wm.Window}" Foreground="{DynamicResource Wm.Text}" FontFamily="Segoe UI" Loaded="OnLoaded" Closed="OnClosed">
  <Grid Margin="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <Grid Margin="0,0,0,12">

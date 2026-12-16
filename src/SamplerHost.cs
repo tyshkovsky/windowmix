@@ -1,5 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
 
 namespace WindowMix;
 
@@ -8,7 +13,9 @@ internal sealed class SamplerHost : IDisposable
     private readonly Window owner;
     private readonly ContentControl dock;
     private readonly SamplerView view;
+    private readonly CommandBinding undo;
     private Window? popOut;
+    private bool dockHasFocus;
     private bool preferPopOut;
     private bool disposed;
 
@@ -18,6 +25,10 @@ internal sealed class SamplerHost : IDisposable
         this.dock = dock;
         this.view = view;
         view.HostToggleRequested += ToggleHost;
+        undo = new CommandBinding(ApplicationCommands.Undo, UndoTake, CanUndoTake);
+        AttachKeys(owner);
+        owner.AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(TrackDockClick), true);
+        owner.AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(TrackDockFocus), true);
     }
 
     internal bool IsPoppedOut => popOut is not null;
@@ -28,7 +39,10 @@ internal sealed class SamplerHost : IDisposable
         if (popOut is { } window) { window.Activate(); return; }
         if (preferPopOut) { PopOut(); return; }
         if (dock.Visibility == Visibility.Visible)
+        {
+            dockHasFocus = false;
             dock.Visibility = Visibility.Collapsed;
+        }
         else
             Dock();
     }
@@ -46,17 +60,21 @@ internal sealed class SamplerHost : IDisposable
         dock.Content = view;
         dock.Visibility = Visibility.Visible;
         view.SetPoppedOut(false);
+        dockHasFocus = true;
+        view.Focus();
     }
 
     internal void PopOut()
     {
         if (popOut is not null) return;
         preferPopOut = true;
+        dockHasFocus = false;
         dock.Content = null;
         dock.Visibility = Visibility.Collapsed;
         var window = new Window
         {
             Owner = owner,
+            Icon = owner.Icon,
             Title = "WindowMix - Sampler",
             Width = 660,
             Height = 605,
@@ -69,14 +87,18 @@ internal sealed class SamplerHost : IDisposable
         window.SetResourceReference(Window.BackgroundProperty, "Wm.Window");
         popOut = window;
         window.Closed += OnPopOutClosed;
+        window.AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(FocusOnPassiveClick), true);
+        AttachKeys(window);
         view.SetPoppedOut(true);
         window.Show();
+        view.Focus();
     }
 
     private void OnPopOutClosed(object? sender, EventArgs e)
     {
         if (sender is not Window window || !ReferenceEquals(popOut, window)) return;
         popOut = null;
+        DetachFloatingKeys(window);
         window.Content = null;
     }
 
@@ -85,15 +107,107 @@ internal sealed class SamplerHost : IDisposable
         if (popOut is not { } window) return;
         popOut = null;
         window.Closed -= OnPopOutClosed;
+        DetachFloatingKeys(window);
         window.Content = null;
         window.Close();
     }
+
+    private void AttachKeys(Window window)
+    {
+        window.PreviewKeyDown += PlayShortcut;
+        window.CommandBindings.Add(undo);
+    }
+
+    private void DetachKeys(Window window)
+    {
+        window.PreviewKeyDown -= PlayShortcut;
+        window.CommandBindings.Remove(undo);
+    }
+
+    private void DetachFloatingKeys(Window window)
+    {
+        window.RemoveHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(FocusOnPassiveClick));
+        DetachKeys(window);
+    }
+
+    private bool HasSamplerContext(Window window) => window.IsActive &&
+        (ReferenceEquals(window, popOut) ||
+            ReferenceEquals(window, owner) && popOut is null && dock.IsVisible && dockHasFocus);
+
+    private void TrackDockClick(object sender, MouseButtonEventArgs e)
+    {
+        if (popOut is not null || !dock.IsVisible) return;
+        dockHasFocus = IsInsideSampler(e.OriginalSource as DependencyObject);
+        if (dockHasFocus) FocusOnPassiveClick(sender, e);
+    }
+
+    private void TrackDockFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (popOut is null && dock.IsVisible)
+            dockHasFocus = IsInsideSampler(e.NewFocus as DependencyObject);
+    }
+
+    private void FocusOnPassiveClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsInteractive(e.OriginalSource as DependencyObject, undoOnly: false)) view.Focus();
+    }
+
+    private void PlayShortcut(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || Keyboard.Modifiers != ModifierKeys.None || !HasSamplerContext((Window)sender) ||
+            !view.CanTogglePreview || IsInteractive(e.OriginalSource as DependencyObject, undoOnly: false))
+            return;
+        e.Handled = true;
+        if (!e.IsRepeat) view.TogglePreviewFromKey();
+    }
+
+    private void CanUndoTake(object sender, CanExecuteRoutedEventArgs e)
+    {
+        if (!HasSamplerContext((Window)sender) || IsInteractive(e.OriginalSource as DependencyObject, undoOnly: true)) return;
+        e.CanExecute = view.CanRestorePreviousTake;
+        e.Handled = true;
+    }
+
+    private void UndoTake(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (!HasSamplerContext((Window)sender) || IsInteractive(e.OriginalSource as DependencyObject, undoOnly: true)) return;
+        e.Handled = view.RestorePreviousTake();
+    }
+
+    private bool IsInsideSampler(DependencyObject? element)
+    {
+        for (var current = element; current is not null; current = Parent(current))
+            if (ReferenceEquals(current, view)) return true;
+        return false;
+    }
+
+    private bool IsInteractive(DependencyObject? element, bool undoOnly)
+    {
+        for (var current = element; current is not null && !ReferenceEquals(current, view); current = Parent(current))
+        {
+            if (current is TextBoxBase or PasswordBox or ComboBox { IsEditable: true }) return true;
+            if (!undoOnly && current is ButtonBase or Selector or MenuItem or Hyperlink) return true;
+            if (ReferenceEquals(current, owner) || ReferenceEquals(current, popOut)) break;
+        }
+        return false;
+    }
+
+    private static DependencyObject? Parent(DependencyObject element) => element switch
+    {
+        FrameworkContentElement content => content.Parent,
+        Visual or Visual3D => VisualTreeHelper.GetParent(element) ??
+            (element as FrameworkElement)?.Parent,
+        _ => null
+    };
 
     public void Dispose()
     {
         if (disposed) return;
         disposed = true;
         view.HostToggleRequested -= ToggleHost;
+        owner.RemoveHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(TrackDockClick));
+        owner.RemoveHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(TrackDockFocus));
+        DetachKeys(owner);
         ClosePopOut();
         dock.Content = null;
         view.Dispose();

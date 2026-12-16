@@ -101,13 +101,16 @@ public partial class MainWindow
         // exercise playback and seeking without outputting audible audio.
         foreach (var deck in new[] { a, b })
         {
-            await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').play(); void 0");
-            try
+            if (!Environment.GetCommandLineArgs().Contains("--no-audio-device"))
             {
-                await WaitForDeckCheck(async () => await ReadDeckAudioNumber(deck, "currentTime") > .04,
-                    "The local player did not play its silent fixture.");
+                await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').play(); void 0");
+                try
+                {
+                    await WaitForDeckCheck(async () => await ReadDeckAudioNumber(deck, "currentTime") > .04,
+                        "The local player did not play its silent fixture.");
+                }
+                finally { await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').pause(); void 0"); }
             }
-            finally { await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').pause(); void 0"); }
             await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').currentTime = .5; void 0");
             await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(deck, "currentTime"), .5),
                 "The local player did not seek.");

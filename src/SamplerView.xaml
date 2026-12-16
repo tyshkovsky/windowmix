@@ -55,24 +55,64 @@
      </Grid>
      <WrapPanel Margin="0,0,0,8">
       <Button x:Name="PreviewButton" Content="Play selection" IsEnabled="False" Click="TogglePreview"/>
+      <Button x:Name="FromHereButton" Content="Play from here" IsEnabled="False" Click="PlayFromHere"
+              ToolTip="Click a waveform to set a cue. Start there without moving In or Out."/>
+      <CheckBox x:Name="LoopToggle" Content="Loop" Foreground="{DynamicResource Wm.Text}" VerticalAlignment="Center"
+                Margin="5,0,9,0" ToolTip="Repeat In to Out while auditioning. WAV export always contains one pass."
+                Checked="LoopChanged" Unchecked="LoopChanged"/>
+     </WrapPanel>
+     <WrapPanel Margin="0,0,0,6">
       <Button x:Name="SaveButton" Content="Save WAV…" IsEnabled="False" Click="SaveWav"/>
       <Button x:Name="RestoreRecordingButton" Content="Back to recording" Visibility="Collapsed" Click="RestoreManualRecording"/>
      </WrapPanel>
      <WrapPanel Margin="0,0,0,8">
       <Button x:Name="SplitStemsButton" Content="Split into stems" Click="ToggleStemSplit" IsEnabled="False"
               ToolTip="Separate the selected audio at its recorded speed. Preview and export speed still apply afterward."/>
-      <ComboBox x:Name="StemSelector" Width="115" Margin="0,0,6,0" SelectedIndex="0"
-                Visibility="Collapsed" SelectionChanged="StemSelectionChanged"
-                AutomationProperties.Name="Sampler audio stem" Style="{StaticResource AppearancePickerStyle}">
-       <ComboBoxItem Content="Original"/><ComboBoxItem Content="Vocals"/><ComboBoxItem Content="Drums"/>
-       <ComboBoxItem Content="Bass"/><ComboBoxItem Content="Other"/>
-      </ComboBox>
+      <Button x:Name="ViewStemMixButton" Content="Show stem mix" Visibility="Collapsed" Click="ToggleStemMix"/>
+      <ComboBox x:Name="TakeHistory" Width="128" Height="29" Margin="0,0,6,0"
+                SelectionChanged="RestoreHistoryPick" AutomationProperties.Name="Recent sampler recordings"
+                Style="{StaticResource AppearancePickerStyle}"/>
      </WrapPanel>
+     <ListBox x:Name="LanePicker" MaxHeight="96" Margin="0,0,2,7" Padding="2" Visibility="Collapsed"
+              SelectionChanged="LanePicked" AutomationProperties.Name="Raw takes and split groups"
+              Background="{DynamicResource Wm.Panel}" BorderBrush="{DynamicResource Wm.Border}"
+              Foreground="{DynamicResource Wm.Text}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemContainerStyle>
+       <Style TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="7,3"/>
+        <Setter Property="Foreground" Value="{DynamicResource Wm.Text}"/>
+        <Setter Property="Template">
+         <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Item" Padding="{TemplateBinding Padding}" Background="Transparent" CornerRadius="3">
+           <ContentPresenter/>
+          </Border>
+          <ControlTemplate.Triggers>
+           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource Wm.Raised}"/></Trigger>
+           <Trigger Property="IsSelected" Value="True">
+            <Setter TargetName="Item" Property="Background" Value="{DynamicResource Wm.Raised}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Wm.Accent}"/>
+           </Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate></Setter.Value>
+        </Setter>
+       </Style>
+      </ListBox.ItemContainerStyle>
+     </ListBox>
      <ProgressBar x:Name="StemProgress" Height="4" Margin="0,0,0,5" Minimum="0" Maximum="1"
                   Foreground="{DynamicResource Wm.Accent}" Visibility="Collapsed"
                   AutomationProperties.Name="Stem separation progress"/>
      <TextBlock x:Name="StemStatus" Foreground="{DynamicResource Wm.Subtle}" Margin="0,0,0,8"
                 TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+     <StackPanel Visibility="{Binding Visibility, ElementName=StemControlRows}">
+      <Grid Height="36" Margin="0,0,0,4">
+       <TextBlock Text="Stem controls" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+       <StackPanel x:Name="AllStemsMutedPanel" Orientation="Horizontal" Visibility="Hidden" HorizontalAlignment="Right">
+        <TextBlock Text="All muted" Foreground="{DynamicResource Wm.Subtle}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+        <Button Content="Unmute all" Click="UnmuteAllStems" Margin="0"/>
+       </StackPanel>
+      </Grid>
+      <StackPanel x:Name="StemControlRows" Margin="0,0,0,5" Visibility="Collapsed"/>
+     </StackPanel>
      <DockPanel>
       <TextBlock Text="Name" Width="46" VerticalAlignment="Center"/>
       <TextBox x:Name="SampleName" MaxLength="96" AutomationProperties.Name="Sample file name"/>
@@ -93,7 +133,9 @@
                 Text="Bring the deck up in the mix, then record the section you want."/>
     </StackPanel>
    </ContentControl>
-   <DockPanel KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local">
+   <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+   <DockPanel KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local"
+              MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
     <Grid DockPanel.Dock="Top">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center" Text="Sampler"/>
@@ -106,31 +148,37 @@
                AutomationProperties.Name="Recording source">
       <ComboBoxItem Content="Deck A"/><ComboBoxItem Content="Deck B"/><ComboBoxItem Content="Crossfaded mix"/>
      </ComboBox>
-     <StackPanel Orientation="Horizontal">
-      <Button x:Name="RecordButton" Content="Record" Background="{DynamicResource Wm.Record}" MinWidth="95" Click="ToggleRecord"/>
+      <Button x:Name="RecordButton" Content="Record New" Background="{DynamicResource Wm.Record}" Click="ToggleRecord"
+              ToolTip="Create a new raw take. Existing splits stay available."/>
+      <Button x:Name="ContinueButton" Content="Continue Recording" IsEnabled="False" Click="ContinueRecording"
+              ToolTip="Select a raw take to append after its end. Previous audio stays intact."/>
+      <Button x:Name="CancelRecordButton" Content="Cancel" Visibility="Collapsed" Click="CancelRecording"
+              ToolTip="Discard this recording attempt and keep the previous take."/>
       <Button x:Name="GrabRecentButton" Content="Grab last 30 seconds" Click="GrabRecent" IsEnabled="False"
               ToolTip="Use the most recent 30 seconds from the selected source."/>
-     </StackPanel>
     </WrapPanel>
     <TextBlock x:Name="WaveformGestures" DockPanel.Dock="Bottom" Margin="0,6,0,4" Foreground="{DynamicResource Wm.Subtle}"
                TextWrapping="Wrap" Visibility="Collapsed"
-               Text="Shift-drag or start outside the highlight to select. Trim at the edges. Drag inside the highlight into your DAW."/>
+               Text="Click to cue. Drag inside to slide, past the waveform to export WAV. Drag an edge to trim. Shift-drag or drag outside to select."/>
     <Grid SizeChanged="ResizeCassette">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-     <local:CassetteFace x:Name="Cassette" Width="184" VerticalAlignment="Center" Margin="0,0,12,0"
-                         Visibility="{DynamicResource Wm.CassetteVisibility}">
+     <local:CassetteFace x:Name="Cassette" Width="184" VerticalAlignment="Center" Margin="0,0,12,0">
       <local:CassetteFace.Style>
        <Style TargetType="local:CassetteFace">
+        <Setter Property="Visibility" Value="{DynamicResource Wm.CassetteVisibility}"/>
         <Setter Property="MaxHeight" Value="140"/>
         <Style.Triggers>
          <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=local:SamplerView}}" Value="Docked">
           <Setter Property="MaxHeight" Value="108"/>
          </DataTrigger>
+         <DataTrigger Binding="{Binding Visibility, ElementName=StemLanesFrame}" Value="Visible">
+          <Setter Property="Visibility" Value="Collapsed"/>
+         </DataTrigger>
         </Style.Triggers>
        </Style>
       </local:CassetteFace.Style>
      </local:CassetteFace>
-     <Border Grid.Column="1" MinHeight="86" Background="{DynamicResource Wm.Wave}"
+     <Border x:Name="OriginalWaveformFrame" Grid.Column="1" MinHeight="86" Background="{DynamicResource Wm.Wave}"
              BorderBrush="{DynamicResource Wm.Border}" BorderThickness="1" CornerRadius="7">
       <Grid Margin="9,5">
        <TextBlock x:Name="EmptyWaveform" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -138,8 +186,19 @@
        <local:SampleWaveform x:Name="Waveform" ClipToBounds="True" AutomationProperties.Name="Sample waveform"/>
       </Grid>
      </Border>
+     <Border x:Name="StemLanesFrame" Grid.ColumnSpan="2" MinHeight="86" Background="{DynamicResource Wm.Wave}"
+             BorderBrush="{DynamicResource Wm.Border}" BorderThickness="1" CornerRadius="7" Visibility="Collapsed"
+             Padding="7,4">
+      <Grid>
+       <ScrollViewer x:Name="StemLaneScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                     Focusable="False">
+        <StackPanel x:Name="StemLaneRows"/>
+       </ScrollViewer>
+      </Grid>
+     </Border>
     </Grid>
    </DockPanel>
+   </ScrollViewer>
   </DockPanel>
  </ScrollViewer>
 </UserControl>

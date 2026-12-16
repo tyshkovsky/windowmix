@@ -17,8 +17,9 @@ public partial class SamplerView
         var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-profiles", "stem-fixtures")).FullName;
         var library = Directory.CreateDirectory(Path.Combine(folder, "exports")).FullName;
         SilentPreview? playback = null;
+        StemTestPreviewDevice? stemPlayback = null;
         var sampler = new SamplerView((_, token) => SampleCapture.StartSilentSelfTestAsync(token), library,
-            rendered => playback = new SilentPreview(rendered));
+            rendered => playback = new SilentPreview(rendered), source => stemPlayback = new StemTestPreviewDevice(source));
         var window = new Window
         {
             Title = "WindowMix — Stem self-test",
@@ -32,7 +33,7 @@ public partial class SamplerView
             object report;
             try
             {
-                report = await sampler.CheckStemWorkflow(folder, () => playback);
+                report = await sampler.CheckStemWorkflow(folder, () => playback, () => stemPlayback);
                 passed = true;
             }
             catch (Exception ex)
@@ -47,7 +48,8 @@ public partial class SamplerView
         window.Show();
     }
 
-    private async Task<object> CheckStemWorkflow(string folder, Func<SilentPreview?> getPlayback)
+    private async Task<object> CheckStemWorkflow(string folder, Func<SilentPreview?> getPlayback,
+        Func<StemTestPreviewDevice?> getStemPlayback)
     {
         var fixture = await Task.Run(BuildStemFixture);
         LoadSample(fixture.Mix, await Task.Run(() => fixture.Mix.GetEnvelope(640)), SampleCaptureSource.Mix);
@@ -59,50 +61,30 @@ public partial class SamplerView
         var clock = Stopwatch.StartNew();
         await SplitCurrentSelection().WaitAsync(TimeSpan.FromMinutes(4));
         var elapsed = clock.Elapsed.TotalSeconds;
-        RequireStemCheck(HasStemResults, "The real model did not return selectable stems.");
-        await SelectStemForTest(0);
+        var separated = CurrentStemSet ?? throw new InvalidOperationException("The real model did not return selectable stems.");
+        RequireStemCheck(separated.OriginalRange == fixture.Slice && separated.Items.Length == StemOrder.Length,
+            "The decoded stems did not represent the selected source span.");
+        SetStemMixerActive(false);
         RequireStemCheck(ReferenceEquals(sample, fixture.Mix) && Selection(fixture.Mix) == fixture.Slice,
             "The original take or selected range changed during splitting.");
         var original = new SamplerRender(fixture.Mix, fixture.Slice);
         var originalBefore = await CheckStemExport(folder, fixture.Mix, original, "original-before");
+        await StartPreview();
+        var originalPlayer = getPlayback();
+        RequireStemCheck(originalPlayer is { IsPlaying: true } && StemRenderMatches(originalPlayer.Rendered, original),
+            "The original preview did not contain exactly the selected take.");
+        StopPreview();
+        var estimates = StemOrder.Zip(separated.Items).ToDictionary(pair => pair.First, pair => pair.Second.Wave);
+        RequireStemCheck(estimates.Values.Distinct(ReferenceEqualityComparer.Instance).Count() == StemOrder.Length &&
+            estimates.Values.All(wave => !ReferenceEquals(wave, fixture.Mix) && wave.FrameCount == fixture.Slice.FrameCount &&
+                wave.SampleRate == fixture.Mix.SampleRate && wave.Channels == fixture.Mix.Channels),
+            "Expected four distinct stems with the selected source duration and format.");
+        var mixer = await CheckStemMixerWorkflow(folder, fixture, estimates, getStemPlayback);
 
-        var estimates = new Dictionary<SamplerStem, SampleWave>();
-        var exports = new Dictionary<string, string>(StringComparer.Ordinal);
-        SampleRange? carriedTrim = null;
-        foreach (var stem in Enum.GetValues<SamplerStem>())
-        {
-            await SelectStemForTest((int)stem + 1);
-            var wave = sample ?? throw new InvalidOperationException($"The {stem} stem did not open.");
-            RequireStemCheck(!ReferenceEquals(wave, fixture.Mix) && wave.FrameCount == fixture.Slice.FrameCount &&
-                wave.SampleRate == fixture.Mix.SampleRate && wave.Channels == fixture.Mix.Channels &&
-                Selection(wave) == (carriedTrim ?? wave.FullRange),
-                $"{stem} did not match the selected span's format and frame count.");
-            RequireStemCheck(estimates.Values.All(other => !ReferenceEquals(other, wave)), "Two stems shared the same decoded take.");
-            estimates.Add(stem, wave);
-
-            var offset = new SampleRange(wave.SampleRate / 5, wave.FrameCount - wave.SampleRate / 5);
-            var speed = stem == SamplerStem.Vocals ? 1.25 : 1;
-            SetSelectionFrames(wave, offset.StartFrame, offset.EndFrame);
-            PreviewSpeed.Value = speed;
-            carriedTrim = offset;
-            var expected = await Task.Run(() => SamplerSpeed.Render(wave, offset, speed));
-            RequireStemCheck(expected.Range.FrameCount == (int)Math.Round(offset.FrameCount / speed, MidpointRounding.AwayFromZero),
-                $"{stem} at {speed}× did not have the expected preview duration.");
-            var frozen = getPlayback();
-            await StartPreview();
-            var silent = getPlayback();
-            RequireStemCheck(silent is { IsPlaying: true } && !ReferenceEquals(silent, frozen) &&
-                StemRenderMatches(silent.Rendered, expected),
-                $"Preview did not play the selected part of the {stem} stem at {speed}×.");
-            StopPreview();
-            RequireStemCheck(silent!.Disposed, "Stopping the simulated stem preview did not release its output.");
-            exports.Add(stem.ToString(), await CheckStemExport(folder, wave, expected, stem.ToString()));
-        }
-
-        PreviewSpeed.Value = .75;
-        await SelectStemForTest(0);
-        RequireStemCheck(ReferenceEquals(sample, fixture.Mix) && Selection(fixture.Mix) == fixture.Slice && PreviewSpeed.Value == 1,
-            "Returning from stems did not restore the original waveform, trim, and speed.");
+        SetStemMixerActive(false);
+        RequireStemCheck(ReferenceEquals(sample, fixture.Mix), "Returning from the mixer did not restore the original take.");
+        SetSelectionFrames(fixture.Mix, fixture.Slice.StartFrame, fixture.Slice.EndFrame);
+        PreviewSpeed.Value = 1;
         var originalAfter = await CheckStemExport(folder, fixture.Mix, original, "original-after");
         RequireStemCheck(File.ReadAllBytes(originalBefore).AsSpan().SequenceEqual(File.ReadAllBytes(originalAfter)),
             "The original WAV changed after cycling through stems.");
@@ -110,6 +92,7 @@ public partial class SamplerView
         var scores = await Task.Run(() => MeasureStemQuality(fixture, estimates));
         RequireStemCheck(scores.Count == 4 && scores.All(score => score.SiSdrImprovementDb > .5 && score.Rms > .0001),
             "The model did not show measurable separation on every generated reference track. " + JsonSerializer.Serialize(scores));
+        var independentSplits = await CheckAdditionalLocalSplits(fixture, separated);
         return new
         {
             passed = true, elapsedSeconds = elapsed,
@@ -117,9 +100,37 @@ public partial class SamplerView
             splitRange = new { startFrame = fixture.Slice.StartFrame, endFrame = fixture.Slice.EndFrame },
             sampleRate = fixture.Mix.SampleRate, channels = fixture.Mix.Channels,
             scores, originalPreserved = true, missingRuntimeHandled = true, cancelled = true, cancellationProgress,
-            changedVocalSpeedVerified = 1.25,
-            noAudiblePlayback = true, exports
+            noAudiblePlayback = true, mixer, independentSplits
         };
+    }
+
+    private async Task<object> CheckAdditionalLocalSplits(StemFixture fixture, StemTakeSet first)
+    {
+        var slice = CopySelection(fixture.Mix, fixture.Slice);
+        CommitCompletedTake(slice, slice.GetEnvelope(640), SampleCaptureSource.DeckB, false);
+        UpdateButtons();
+        RequireStemCheck(!StemMixerActive && !HasStemResults && LaneFor(fixture.Mix).Groups.Single() == first,
+            "Record New invalidated the earlier split.");
+        await SplitCurrentSelection().WaitAsync(TimeSpan.FromMinutes(3));
+        var second = CurrentStemSet ?? throw new InvalidOperationException("Second lane failed to split. " + StemStatus.Text);
+        RequireStemCheck(!ReferenceEquals(first, second) && second.OriginalRange == slice.FullRange &&
+            ReferenceEquals(LaneFor(fixture.Mix).Groups.Single(), first), "The second lane changed the first group.");
+        SetStemMixerActive(false);
+        var combined = slice.Append(slice, slice.FrameCount * 2);
+        CommitContinuedTake(combined, combined.GetEnvelope(640), SampleCaptureSource.DeckA);
+        UpdateButtons();
+        var tail = Selection(combined);
+        RequireStemCheck(tail == new SampleRange(slice.FrameCount, combined.FrameCount), "Split target did not default to the appended range.");
+        await SplitCurrentSelection().WaitAsync(TimeSpan.FromMinutes(3));
+        var third = CurrentStemSet ?? throw new InvalidOperationException("Append failed to split. " + StemStatus.Text);
+        RequireStemCheck(third.OriginalRange == tail && LaneFor(combined).Groups.Count == 2 &&
+            ReferenceEquals(LaneFor(combined).Groups[0], second) && ReferenceEquals(LaneFor(fixture.Mix).Groups.Single(), first),
+            "An appended-range split replaced an earlier group.");
+        SetStemMixerActive(false);
+        await SplitCurrentSelection();
+        RequireStemCheck(ReferenceEquals(CurrentStemSet, third) && nextGroupId == 3,
+            "Revisiting an existing range split it twice.");
+        return new { jobs = nextGroupId, independentLanes = 2, appendedRange = tail, retainedGroups = true };
     }
 
     private async Task CheckMissingStemRuntime(string folder, StemFixture fixture)
@@ -151,14 +162,6 @@ public partial class SamplerView
             ReferenceEquals(fixture.Mix, sample) && Selection(fixture.Mix) == fixture.Slice,
             "Cancelling changed the selected portion of the original recording.");
         return progress;
-    }
-
-    private async Task SelectStemForTest(int index)
-    {
-        if (StemSelector.SelectedIndex == index) return;
-        var previous = sample;
-        StemSelector.SelectedIndex = index;
-        await WaitForCondition(() => sample is not null && !ReferenceEquals(sample, previous) && SaveButton.IsEnabled);
     }
 
     private async Task<string> CheckStemExport(string folder, SampleWave source, SamplerRender expected, string name)

@@ -38,6 +38,7 @@ public partial class MainWindow
 
     private async Task<object> CheckAppearanceStyles(string folder)
     {
+        RequireDeckCheck(Icon is not null && ShowInTaskbar, "The mixer taskbar window did not load the application icon.");
         Width = 1440;
         Height = 900;
         await LoadAppearanceDecks(folder);
@@ -55,6 +56,8 @@ public partial class MainWindow
             var sampler = await LoadAppearanceSampler(folder);
             var host = samplerHost ?? throw new InvalidOperationException("The Sampler host was not opened.");
             var initial = sampler.ReadAppearanceState();
+            await sampler.CheckSamplerSpace(host, a.Address);
+            RequireDeckCheck(sampler.ReadAppearanceState() == initial, "Sampler shortcuts changed the take or trim.");
             await sampler.BeginAppearanceRecording();
             await WaitForDeckCheck(() => Task.FromResult(sampler.AppearanceRecordingHasSignal),
                 "The Sampler did not begin its synthetic recording.");
@@ -157,7 +160,8 @@ public partial class MainWindow
             return new
             {
                 passed = true, styles,
-                browsersAndPlaybackPreserved = true, samplerPreserved = true,
+                browsersAndPlaybackPreserved = true, samplerPreserved = true, samplerSpaceInMixerAndPopOut = true,
+                mainWindowIconLoaded = true,
                 compact = new { width = compactWidth, height = compactHeight, samplerDocked = true, bothTempoStripsVisible = true },
                 compactEditToolbar = true,
                 returnedToClassic = true,
@@ -217,7 +221,8 @@ public partial class MainWindow
 
     private async Task<SamplerView> LoadAppearanceSampler(string folder)
     {
-        var view = new SamplerView((_, token) => SampleCapture.StartSilentSelfTestAsync(token), folder);
+        var view = new SamplerView((_, token) => SampleCapture.StartSilentSelfTestAsync(token), folder,
+            appearanceSelfTest ? rendered => new SamplerView.SilentPreview(rendered) : null);
         var (wave, peaks) = await Task.Run(() =>
         {
             var fixture = CreateAppearanceWave();
