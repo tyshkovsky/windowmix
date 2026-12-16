@@ -65,6 +65,7 @@ public partial class SamplerView
             {
                 Check(data.Duration==1200 && data.Notes.Select(n=>n.Key).SequenceEqual(new[]{69,69,72}),
                     $"{name} repeated pitch or lane");
+                editor.CheckTransport();
                 var original = data.Notes.ToArray();
                 editor.Toggle(original[2]);
                 editor.Shift(1);

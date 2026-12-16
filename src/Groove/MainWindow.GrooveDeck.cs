@@ -155,7 +155,7 @@ public partial class MainWindow
                 System.Windows.Input.KeyboardNavigationMode.None : System.Windows.Input.KeyboardNavigationMode.Continue);
             if (deck.Folded && browser.IsKeyboardFocusWithin) fold.Focus();
             platter.Visibility = deck.Folded ? Visibility.Visible : Visibility.Collapsed;
-            fold.Content = Icon(deck.Folded ? "\uE70D" : "\uE70E");
+            fold.Content = Icon(deck.Folded ? "\uE70D" : "\uE70E", deck.Folded ? "Browser" : "Hide browser");
             fold.ToolTip = (deck.Folded ? "Show browser " : "Hide browser ")+letter;
             AutomationProperties.SetName(fold,(string)fold.ToolTip);
         }

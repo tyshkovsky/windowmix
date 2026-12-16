@@ -47,6 +47,9 @@ public partial class SamplerView
                 if (Environment.GetCommandLineArgs().Contains("--check-output") &&
                     Environment.GetCommandLineArgs().Contains("--no-audio-device"))
                     report = await sampler.CheckOutput(folder,host);
+                else if (Environment.GetCommandLineArgs().Contains("--check-pitch") &&
+                    Environment.GetCommandLineArgs().Contains("--no-audio-device"))
+                    report = await sampler.CheckPitch(folder);
                 else if (Environment.GetCommandLineArgs().Contains("--check-chords") &&
                     Environment.GetCommandLineArgs().Contains("--no-audio-device"))
                     report = await sampler.CheckChords(folder);

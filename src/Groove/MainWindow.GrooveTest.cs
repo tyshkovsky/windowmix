@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -10,6 +11,100 @@ namespace WindowMix;
 
 public partial class MainWindow
 {
+    private void CheckGrooveFader()
+    {
+        var track = (Track)Crossfader.Template.FindName("PART_Track",Crossfader);
+        var thumb = track.Thumb;
+        // WPF Thumb measures drag in its own local space, not in track coordinates.
+        var local = track.TransformToDescendant(thumb);
+        var delta = local.Transform(new Point(12,0)) - local.Transform(new Point());
+        thumb.RaiseEvent(new DragDeltaEventArgs(delta.X,delta.Y) { RoutedEvent=Thumb.DragDeltaEvent });
+        var travel = track.ActualWidth - BoundsIn(thumb,track).Width;
+        RequireDeckCheck(Math.Abs(Crossfader.Value - (.5 + 12/travel)) < .00001,
+            $"Right drag 12 DIP mapped to {delta}, got {Crossfader.Value} instead of {.5+12/travel}");
+        void AssertValue(double expected)
+        {
+            expected = Math.Clamp(expected,0,1);
+            var gains = MixMath.Gains(expected,a.Trim.Value,b.Trim.Value,Master.Value,false,false,Linear.IsChecked == true);
+            RequireDeckCheck(Math.Abs(Crossfader.Value-expected)<1e-6 &&
+                Math.Abs(currentA-gains.Item1)<1e-6 && Math.Abs(currentB-gains.Item2)<1e-6,
+                $"Fader and gains at {Width}: expected {expected}, got {Crossfader.Value}, {currentA}/{currentB}");
+            Crossfader.UpdateLayout();
+            RequireDeckCheck(Math.Abs(BoundsIn(thumb,track).Left-travel*expected)<1.1,"Thumb disagrees with value");
+        }
+        mixingStarted = true;
+        try
+        {
+            PublishMixTargets();
+            AssertValue(Crossfader.Value);
+            foreach (double scale in new[]{1,1.25,1.5,2})
+            {
+                foreach (double pixels in new[]{-1000,7,9,13,16,24,1000,-19,-5})
+                {
+                    var before = Crossfader.Value;
+                    var transform = track.TransformToDescendant(thumb);
+                    var d = transform.Transform(new Point(pixels/scale,7/scale)) - transform.Transform(new Point());
+                    thumb.RaiseEvent(new DragDeltaEventArgs(d.X,d.Y) { RoutedEvent=Thumb.DragDeltaEvent });
+                    AssertValue(before+pixels/scale/travel);
+                }
+            }
+            RequireDeckCheck(Crossfader.IsMoveToPointEnabled,"Groove click-to-position disabled");
+            foreach (double fraction in new[]{0,.25,.5,.75,1})
+            {
+                // Exercise the same Track mapping as Slider.OnPreviewMouseLeftButtonDown.
+                var point = new Point(thumb.ActualWidth/2+fraction*travel,track.ActualHeight/2);
+                Crossfader.Value = Math.Clamp(track.ValueFromPoint(point),0,1);
+                AssertValue(fraction);
+            }
+            ApplyMidi(new(MidiTarget.Crossfader,.31,false));
+            AssertValue(.31);
+            Slider.IncreaseSmall.Execute(null,Crossfader);
+            AssertValue(.31+Crossfader.SmallChange);
+            ApplyMidi(new(MidiTarget.Crossfader,.5,false));
+            AssertValue(.5);
+        }
+        finally { mixingStarted=false; }
+    }
+
+    private void SaveGrooveShot(string filename)
+    {
+        var shot = new RenderTargetBitmap((int)Shell.ActualWidth+12,(int)Shell.ActualHeight+12,96,96,PixelFormats.Pbgra32);
+        shot.Render(Shell);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(shot));
+        using var png = File.Create(Path.Combine(AppContext.BaseDirectory,filename));
+        encoder.Save(png);
+    }
+
+    private static IEnumerable<Button> Buttons(DependencyObject node)
+    {
+        if (node is Button key) yield return key;
+        for (int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
+            foreach (var item in Buttons(VisualTreeHelper.GetChild(node,i))) yield return item;
+    }
+
+    private async Task CheckBrowserButtons()
+    {
+        await a.Browser.ExecuteScriptAsync("window.grooveTest = 'A'");
+        await b.Browser.ExecuteScriptAsync("window.grooveTest = 'B'");
+        foreach (var (caption,showA,showB) in new[]{("Show browser A",true,false),("Show browser B",true,true),
+            ("Hide browser A",false,true),("Hide browser B",false,false)})
+        {
+            var key = Buttons(GrooveHost).Single(k=>AutomationProperties.GetName(k)==caption);
+            RequireDeckCheck(key.IsVisible && key.IsEnabled && key.ActualWidth>=65 && key.ActualHeight>=28 &&
+                key.ActualWidth+1>=key.DesiredSize.Width-key.Margin.Left-key.Margin.Right,caption+" clipped");
+            key.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleDeckLayout();
+            if (showA && showB) SaveGrooveShot($"groove-browsers-{Width}.png");
+            foreach(var (deck,record,show) in new[]{(a,recordA,showA),(b,recordB,showB)})
+                RequireDeckCheck(deck.Folded!=show && deck.Browser.IsVisible && deck.Browser.IsHitTestVisible==show &&
+                    deck.Browser.Focusable==show && deck.Address.IsHitTestVisible==show && record.IsVisible!=show &&
+                    deck.Browser.ActualWidth>100 && deck.Browser.ActualHeight>30,caption+" isolation at "+Width);
+        }
+        RequireDeckCheck(await a.Browser.ExecuteScriptAsync("window.grooveTest")=="\"A\"" &&
+            await b.Browser.ExecuteScriptAsync("window.grooveTest")=="\"B\"","Page state lost or swapped");
+    }
+
     private async Task RunGrooveTest(string root)
     {
         bool restored = grooveActive;
@@ -96,12 +191,9 @@ public partial class MainWindow
                     new Rect(RenderSize).Contains(BoundsIn(element,this)), $"Clipped {element.Name} {element.GetType().Name} at {w}.");
             RequireDeckCheck(BoundsIn(SamplerToolbarButton,this).Top < 25,"Toolbar wrapped");
             RequireDeckCheck(a.Trim.ActualWidth >= 28 && b.Trim.ActualWidth >= 28,"Narrow channel fader");
-            var shot = new RenderTargetBitmap((int)Shell.ActualWidth+12,(int)Shell.ActualHeight+12,96,96,PixelFormats.Pbgra32);
-            shot.Render(Shell);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(shot));
-            using var png = File.Create(Path.Combine(AppContext.BaseDirectory,$"groove-{w}.png"));
-            encoder.Save(png);
+            CheckGrooveFader();
+            await CheckBrowserButtons();
+            SaveGrooveShot($"groove-{w}.png");
         }
         view.CheckGrooveRouting();
         await view.CheckGrooveExport(root);
@@ -141,7 +233,7 @@ public partial class MainWindow
         {
             SetAppearance(style,false);
             await SettleDeckLayout();
-            RequireDeckCheck(!grooveActive && board.Snapshot().SequenceEqual(tiles) && a.TempoStrip.Fader.IsVisible &&
+            RequireDeckCheck(!grooveActive && Crossfader.IsMoveToPointEnabled && board.Snapshot().SequenceEqual(tiles) && a.TempoStrip.Fader.IsVisible &&
                 a.TempoStrip.EqMid.Parent == a.TempoStrip.EqCells && view.ReadAppearanceState()==state,"Restore "+style);
             SetGroove(true);
             await SettleDeckLayout();
@@ -162,7 +254,7 @@ public partial class MainWindow
         await CheckGroovePlayback(root);
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"deck-self-test.json"),JsonSerializer.Serialize(new
             { passed=true,restored,profileGuard=true,zeroPcmFold=true,pausedOnly=Environment.GetCommandLineArgs().Contains("--paused-only"),
-              library=true, midiMute=true, cassetteWav=true,widths=new[]{1440,1180,860},silent=true,profiles="fixture",themes=4 }));
+              browserPairs=true, faderDrags=true, gainTargets=true, library=true, midiMute=true, cassetteWav=true,widths=new[]{1440,1180,860},silent=true,profiles="fixture",themes=4 }));
         Close();
     }
 
@@ -175,12 +267,6 @@ public partial class MainWindow
         catch (TimeoutException)
         {
             throw new InvalidOperationException($"Local load: {a.LocalAudioStatus}, model {a.LocalTransport.Position.Duration}, player {await ReadDeckAudioNumber(a,"duration")}");
-        }
-        static IEnumerable<Button> Buttons(DependencyObject node)
-        {
-            if (node is Button key) yield return key;
-            for (int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
-                foreach (var item in Buttons(VisualTreeHelper.GetChild(node,i))) yield return item;
         }
         void Press(string caption)
         {

@@ -20,9 +20,15 @@
       <Thumb x:Name="Grip" Width="32" Height="19">
        <Thumb.Template>
         <ControlTemplate TargetType="Thumb">
-         <Border Background="{StaticResource Cap}" BorderThickness="1" BorderBrush="#151413" CornerRadius="3">
+         <Border x:Name="Face" Background="{StaticResource Cap}" BorderThickness="1" BorderBrush="#151413" CornerRadius="3">
           <Border Height="2" Background="#1E1C1A"/>
          </Border>
+         <!-- Rotate the artwork only. Thumb reports drag in its local axes. -->
+         <ControlTemplate.Triggers>
+          <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=Slider}}" Value="Horizontal">
+           <Setter TargetName="Face" Property="LayoutTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+          </DataTrigger>
+         </ControlTemplate.Triggers>
         </ControlTemplate>
        </Thumb.Template>
       </Thumb>
@@ -36,7 +42,8 @@
     <Setter TargetName="Ticks" Property="Visibility" Value="Collapsed"/>
     <Setter TargetName="Bed" Property="Height" Value="9"/>
     <Setter TargetName="Bed" Property="Width" Value="Auto"/>
-    <Setter TargetName="Grip" Property="LayoutTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+    <Setter TargetName="Grip" Property="Width" Value="19"/>
+    <Setter TargetName="Grip" Property="Height" Value="32"/>
    </Trigger>
    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="#F3C585"/></Trigger>
   </ControlTemplate.Triggers>

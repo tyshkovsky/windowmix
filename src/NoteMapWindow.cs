@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace WindowMix;
 
-internal sealed class NoteMapWindow : Window
+internal sealed partial class NoteMapWindow : Window
 {
     private NoteMap map;
     internal readonly ComboBox Mode = new() { Width = 134, Margin = new Thickness(4), VerticalContentAlignment = VerticalAlignment.Center };
@@ -35,6 +35,8 @@ internal sealed class NoteMapWindow : Window
     internal NoteMapWindow(NoteMap data, SamplerRender source, string title, string directory)
     {
         map = data;
+        detected = data.Notes.ToArray();
+        pitchMap = data with { Notes = detected.ToList() };
         Scale = Math.Clamp(880d / map.Duration,.18,2);
         audio = source;
         folder = directory;
@@ -53,8 +55,10 @@ internal sealed class NoteMapWindow : Window
         var heading = new TextBlock { Text = $"Map Notes    /    {title}    ·    {map.Duration/1000d:0.000} s",
             FontSize = 21, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4) };
         Docked(heading,Dock.Top);
-        Docked(new TextBlock { Text = "Click a block to toggle it. Double-click empty space to add. Gold = selected for MIDI.",
-            Foreground = Brushes.LightSteelBlue, Margin = new Thickness(5,2,5,10) },Dock.Top);
+        var hint = new TextBlock { Foreground=Brushes.LightSteelBlue, Margin=new Thickness(5,2,5,10), TextWrapping=TextWrapping.Wrap };
+        const string midiHint = "Click a block to toggle it. Double-click empty space to add. Gold = selected for MIDI.";
+        hint.Text = midiHint;
+        Docked(hint,Dock.Top);
         var actions = new WrapPanel();
         Docked(actions,Dock.Top);
         Button Tool(string name, Action run)
@@ -66,29 +70,39 @@ internal sealed class NoteMapWindow : Window
         }
         Mode.Items.Add("Single Notes");
         Mode.Items.Add("Chords");
+        Mode.Items.Add("Pitch Edit");
         Mode.SelectedIndex = 0;
-        Mode.ToolTip = "Chords suggests overlapping notes for one instrument. Each mode keeps its own edits.";
+        Mode.ToolTip = "Chords suggests overlapping notes for one instrument. Pitch Edit shifts the whole audio region of each detected single note. Each mode keeps its own edits.";
         System.Windows.Automation.AutomationProperties.SetName(Mode,"Detection mode");
         actions.Children.Add(Mode);
-        Tool("▶ Source", () => Play(audio));
-        listen = Tool("▶ Selected", () => Play(Synthesize()));
+        Tool("▶ Source", () => Play(audio,0,"Source"));
+        listen = Tool("▶ Selected MIDI", PlaySelected);
         Tool("Stop", Stop);
         Tool("All", () => { selected.UnionWith(map.Notes); Refresh(); });
         Tool("None", () => { selected.Clear(); Refresh(); });
         actions.Children.Add(new TextBlock { Text = " BPM ", VerticalAlignment = VerticalAlignment.Center });
         actions.Children.Add(tempo);
         actions.Children.Add(snap);
-        Tool("Quantize", ApplyGrid);
+        midiTools.Add(Tool("Quantize", ApplyGrid));
+        actions = pitchTools;
+        Docked(actions,Dock.Top);
+        corrected = Tool("▶ Corrected", () => _ = RenderPitch(false));
+        undoPitch = Tool("Undo pitch", UndoPitch);
+        commit = Tool("New take", () => _ = RenderPitch(true));
+        actions.Children.Add(new TextBlock { Text="Solo lines only · drag vertically ±6 semitones. All sounds in each block shift together.",
+            Foreground=Brushes.PaleTurquoise,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5) });
         Docked(status,Dock.Bottom);
         actions = new WrapPanel { Margin = new Thickness(0,8,0,0) };
         Docked(actions,Dock.Bottom);
         Tool("Pitch −", () => Shift(-1));
         Tool("Pitch +", () => Shift(1));
+        int firstTiming = actions.Children.Count;
         Tool("← Earlier", () => Move(-1,false));
         Tool("Later →", () => Move(1,false));
         Tool("Shorter", () => Move(-1,true));
         Tool("Longer", () => Move(1,true));
         Tool("Delete", () => { map.Notes.RemoveAll(selected.Contains); selected.Clear(); Refresh(); });
+        midiTools.AddRange(actions.Children.Cast<UIElement>().Skip(firstTiming));
         save = Tool("Save MIDI…", () => {
             var dialog = new SaveFileDialog { Filter = "MIDI file|*.mid", FileName = "WindowMix notes.mid", DefaultExt = ".mid" };
             if (dialog.ShowDialog(this) == true) Save(dialog.FileName);
@@ -114,7 +128,16 @@ internal sealed class NoteMapWindow : Window
         var scroll = new ScrollViewer { Content = roll, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0,0,0,4) };
         panel.Children.Add(scroll);
-        scroll.ScrollChanged += (_,_) => {
+        scroll.ScrollChanged += (_,e) => {
+            // A shorter editor can leave every note above or below the viewport.
+            // Keep the selected block in view without overriding deliberate scrolling.
+            if (e.ViewportHeightChange < 0 && e.ViewportHeight >= Row && map.Notes.Count > 0)
+            {
+                var focus = selected.Count > 0 ? selected.First() : map.Notes[0];
+                var top = Y(focus.Key);
+                if (top < e.VerticalOffset || top + Row > e.VerticalOffset + e.ViewportHeight)
+                    scroll.ScrollToVerticalOffset(top + (Row-e.ViewportHeight)/2);
+            }
             labels.RenderTransform = new TranslateTransform(0,-scroll.VerticalOffset);
             ruler.RenderTransform = new TranslateTransform(-scroll.HorizontalOffset,0);
         };
@@ -146,10 +169,11 @@ internal sealed class NoteMapWindow : Window
             Line(ms*Scale,HeaderHeight,ms*Scale,roll.Height);
             Label(ruler,$"{ms/1000d:0.0}s",ms*Scale+4,3,Brushes.LightSteelBlue);
         }
+        InstallPlayhead(scroll,heading);
         backgroundCount = roll.Children.Count;
         roll.MouseLeftButtonDown += (_,e) => {
             var p = e.GetPosition(roll);
-            if (e.ClickCount == 2 && p.Y >= HeaderHeight && p.X < map.Duration*Scale)
+            if (!PitchMode && e.ClickCount == 2 && p.Y >= HeaderHeight && p.X < map.Duration*Scale)
                 Try(() => Add(NoteMap.High-(int)((p.Y-HeaderHeight)/Row),(int)(p.X/Scale)));
         };
         Loaded += (_,_) => scroll.ScrollToVerticalOffset(Y(map.Notes.FirstOrDefault()?.Key ?? 60)-scroll.ViewportHeight/2);
@@ -157,7 +181,8 @@ internal sealed class NoteMapWindow : Window
         {
             Stop();
             selected.Clear();
-            map = Mode.SelectedIndex == 1 ? data with { Notes = data.Chords } : data;
+            hint.Text = PitchMode ? "Compare Source and Corrected. New take keeps the whole mapped range and closes this editor. Export MIDI first." : midiHint;
+            map = PitchMode ? pitchMap : Mode.SelectedIndex == 1 ? data with { Notes = data.Chords } : data;
             Refresh();
             var center = map.Notes.Take(6).Select(n => n.Key).DefaultIfEmpty(60).Average();
             scroll.ScrollToVerticalOffset(Y((int)center)-scroll.ViewportHeight/2);
@@ -191,12 +216,15 @@ internal sealed class NoteMapWindow : Window
             if (block.Width >= 30) block.Child = new TextBlock { Text=MapNote.Name(n.Key), FontSize=11,
                 Foreground=selected.Contains(n) ? Brushes.Black : Brushes.White, HorizontalAlignment=HorizontalAlignment.Center };
             Canvas.SetLeft(block,n.Start*Scale); Canvas.SetTop(block,Y(n.Key)+1);
-            block.MouseLeftButtonDown += (_,e) => { e.Handled = true; Toggle(n); };
+            if (PitchMode) AttachPitchDrag(block,n);
+            else block.MouseLeftButtonDown += (_,e) => { e.Handled = true; Toggle(n); };
             roll.Children.Add(block);
         }
+        RefreshPitch();
         save.IsEnabled = drag.IsEnabled = listen.IsEnabled = selected.Count > 0;
         status.Text = $"{selected.Count} of {map.Notes.Count} selected    ·    " +
             (selected.Count == 1 ? $"{MapNote.Name(selected.First().Key)}   {selected.First().Start}–{selected.First().End} ms" :
+             PitchMode ? "Source plays the original. New take renders the mapped range. Chords support MIDI edits only." :
              "Moves use 10 ms or a sixteenth with Snap. Export before closing.");
     }
 
@@ -210,7 +238,19 @@ internal sealed class NoteMapWindow : Window
     }
     internal void ApplyGrid() => Edit(n => n with { Start = Quantize(n.Start), End = Quantize(n.End) });
     private int Quantize(int time) => Math.Clamp((int)Math.Round(Math.Round(time*Bpm/15000d)*15000/Bpm),0,map.Duration);
-    internal void Shift(int step) => Edit(n => n with { Key = n.Key+step });
+    internal void Shift(int step)
+    {
+        if (PitchMode)
+        {
+            if (selected.Count==0 || step==0) return;
+            if (map.Notes.Where((n,i)=>selected.Contains(n) && (Math.Abs(n.Key+step-detected[i].Key)>NotePitch.Limit ||
+                n.Key+step is < NoteMap.Low or > NoteMap.High)).Any())
+                throw new InvalidOperationException("Keep shifts inside the roll and within ±6 semitones.");
+            if (pitchUndo.Count==50) pitchUndo.RemoveAt(0);
+            pitchUndo.Add(map.Notes.ToArray());
+        }
+        Edit(n => n with { Key = n.Key+step });
+    }
     internal void Move(int direction,bool resize)
     {
         int Step(int time) => snap.IsChecked == true ? Quantize(time) + direction*(int)Math.Round(15000d/Bpm) : time+direction*10;
@@ -219,6 +259,7 @@ internal sealed class NoteMapWindow : Window
     }
     private void Edit(Func<MapNote,MapNote> change)
     {
+        Stop();
         var next = map.Notes.Select(n => selected.Contains(n) ? change(n) : n).ToList();
         if (next.Any(n => n.Key is < NoteMap.Low or > NoteMap.High || n.Start<0 || n.End>map.Duration || n.End<=n.Start))
             throw new InvalidOperationException("Keep notes inside the selection with positive duration.");
@@ -236,15 +277,6 @@ internal sealed class NoteMapWindow : Window
         return SamplerView.CreateFileDrop(file);
     }
 
-    private void Stop() { preview?.Dispose(); preview=null; }
-    private void Play(SamplerRender render)
-    {
-        Stop();
-        if (Environment.GetCommandLineArgs().Contains("--no-audio-device")) return;
-        preview = new SamplerPreview(render);
-        preview.PlaybackStopped += (sender,_) => Dispatcher.InvokeAsync(() => { if (sender == preview) Stop(); });
-        preview.Play();
-    }
     internal SamplerRender Synthesize()
     {
         var start = selected.Min(n => n.Start);
