@@ -19,6 +19,22 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        if (SampleCapture.TryRunWorker(e.Args, out var captureWorkerExitCode))
+        {
+            Shutdown(captureWorkerExitCode);
+            return;
+        }
+        MixerAppearance.Apply(MixerTheme.Classic);
+        if (e.Args.Contains("--sampler-self-test", StringComparer.Ordinal))
+        {
+            SamplerView.RunSelfTest(this);
+            return;
+        }
+        if (e.Args.Contains("--stem-self-test", StringComparer.Ordinal))
+        {
+            SamplerView.RunStemSelfTest(this);
+            return;
+        }
 
         MainWindow = new MainWindow();
         ShutdownMode = ShutdownMode.OnLastWindowClose;

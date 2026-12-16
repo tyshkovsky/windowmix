@@ -1,0 +1,337 @@
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+
+namespace WindowMix;
+
+public partial class MainWindow
+{
+    private async Task RunDeckSelfTest()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "test-profiles", "deck-fixtures");
+        Directory.CreateDirectory(folder);
+        object report;
+        try
+        {
+            var searches = await CheckDeckSearch();
+            await CheckLocalAudioDrops(folder);
+            var changes = await CheckIndependentDeckFaders();
+            var layouts = await CheckDeckTempoLayouts();
+            await CheckInvalidDeckDrop(folder);
+            report = new { passed = true, searches, localAudioFiles = 2, unsupportedAndCorruptFiles = true, changes, layouts };
+        }
+        catch (Exception ex) { report = new { passed = false, error = ex.ToString() }; }
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"),
+            JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        Close();
+    }
+
+    private async Task<string[]> CheckDeckSearch()
+    {
+        const string queryA = "WindowMix A track & artist";
+        const string queryB = "WindowMix B song + mix";
+        const string urlA = "https://example.invalid/windowmix-deck-a";
+        const string urlB = "http://example.invalid/windowmix-deck-b";
+        var requests = new List<(BrowserDeck Deck, string Address)>();
+        void Observe(BrowserDeck deck, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var address) || address.Scheme is not ("http" or "https")) return;
+            e.Cancel = true;
+            requests.Add((deck, address.AbsoluteUri));
+        }
+        var browserA = a.Browser.CoreWebView2;
+        var browserB = b.Browser.CoreWebView2;
+        EventHandler<CoreWebView2NavigationStartingEventArgs> observeA = (_, e) => Observe(a, e);
+        EventHandler<CoreWebView2NavigationStartingEventArgs> observeB = (_, e) => Observe(b, e);
+        browserA.NavigationStarting += observeA;
+        browserB.NavigationStarting += observeB;
+        try
+        {
+            RequireDeckCheck(AutomationProperties.GetName(a.Address).Contains("Search", StringComparison.OrdinalIgnoreCase) &&
+                AutomationProperties.GetName(b.Address).Contains("Search", StringComparison.OrdinalIgnoreCase),
+                "Both deck fields should be labelled Search.");
+            await VerifyRequest(a, queryA, "https://music.youtube.com/search?q=" + Uri.EscapeDataString(queryA));
+            await VerifyRequest(a, urlA, urlA);
+            await VerifyRequest(b, queryB, "https://music.youtube.com/search?q=" + Uri.EscapeDataString(queryB));
+            await VerifyRequest(b, urlB, urlB);
+            a.Address.Text = "file:///invalid-windowmix-test";
+            a.SubmitSearch();
+            await Task.Delay(100);
+            RequireDeckCheck(requests.Count == 4, "A local file URL should not navigate through Search.");
+            return requests.Select(request => request.Address).ToArray();
+        }
+        finally
+        {
+            browserA.NavigationStarting -= observeA;
+            browserB.NavigationStarting -= observeB;
+        }
+
+        async Task VerifyRequest(BrowserDeck deck, string text, string expected)
+        {
+            var count = requests.Count;
+            deck.Address.Text = text;
+            deck.SubmitSearch();
+            await WaitForDeckCheck(() => Task.FromResult(requests.Count > count), "No search navigation arrived.");
+            RequireDeckCheck(requests.Count == count + 1 && requests[^1] == (deck, expected),
+                "Search should issue exactly one navigation from the intended deck.");
+        }
+    }
+
+    private async Task CheckLocalAudioDrops(string folder)
+    {
+        var pathA = Path.Combine(folder, "Deck A silence.wav");
+        var pathB = Path.Combine(folder, "Deck B silêncio.wav");
+        WriteSilentWav(pathA, 2);
+        WriteSilentWav(pathB, 3);
+        RequireDeckCheck(DropFileOnDeck(a, pathA) == DragDropEffects.Copy &&
+            DropFileOnDeck(b, pathB) == DragDropEffects.Copy, "Both local-audio drops should be accepted.");
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(a, "duration"), 2) &&
+            DeckTestNear(await ReadDeckAudioNumber(b, "duration"), 3), "The dropped WAVs did not decode independently.");
+        RequireDeckCheck(await a.Browser.ExecuteScriptAsync("document.querySelector('audio').paused") == "true" &&
+            await b.Browser.ExecuteScriptAsync("document.querySelector('audio').paused") == "true",
+            "Dropped files should start paused.");
+
+        // These files contain only zero-valued PCM. The real deck players
+        // exercise playback and seeking without outputting audible audio.
+        foreach (var deck in new[] { a, b })
+        {
+            await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').play(); void 0");
+            try
+            {
+                await WaitForDeckCheck(async () => await ReadDeckAudioNumber(deck, "currentTime") > .04,
+                    "The local player did not play its silent fixture.");
+            }
+            finally { await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').pause(); void 0"); }
+            await deck.Browser.ExecuteScriptAsync("document.querySelector('audio').currentTime = .5; void 0");
+            await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(deck, "currentTime"), .5),
+                "The local player did not seek.");
+        }
+    }
+
+    private async Task<object> CheckIndependentDeckFaders()
+    {
+        var (stripA, stripB) = (a.TempoStrip, b.TempoStrip);
+        RequireDeckCheck(stripA.Fader.Orientation == Orientation.Vertical && stripB.Fader.Orientation == Orientation.Vertical,
+            "Both deck tempo faders should be vertical.");
+        RequireDeckCheck(stripA.Fader.Value == 0 && stripB.Fader.Value == 0,
+            "Both faders should start centered at original speed.");
+        await Task.WhenAll(RefreshTempo(tempoA), RefreshTempo(tempoB));
+        tempoA.Bpm.Text = "120";
+        tempoB.Bpm.Text = "128";
+        ApplyManualBpm(tempoA);
+        ApplyManualBpm(tempoB);
+
+        stripA.Fader.Value = .12;
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(a, "playbackRate"), 1.12) &&
+            DeckTestNear(tempoA.AppliedRate, 1.12), "Deck A did not apply its fader rate.");
+        RequireDeckCheck(stripB.Fader.Value == 0 && DeckTestNear(await ReadDeckAudioNumber(b, "playbackRate"), 1),
+            "Changing Deck A should keep Deck B at its original speed.");
+
+        stripB.Fader.Value = -.20;
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(b, "playbackRate"), .9) &&
+            DeckTestNear(tempoB.AppliedRate, .9), "Deck B did not apply its fader rate.");
+        RequireDeckCheck(DeckTestNear(stripA.Fader.Value, .12) && DeckTestNear(await ReadDeckAudioNumber(a, "playbackRate"), 1.12),
+            "Changing Deck B should keep Deck A's fader and playback rate.");
+        var deckA = new { rate = stripA.RateReadout.Text, bpm = stripA.BpmReadout.Text };
+        var deckB = new { rate = stripB.RateReadout.Text, bpm = stripB.BpmReadout.Text };
+        RequireDeckCheck(deckA.rate == "+12%" && deckB.rate == "-10%" &&
+            deckA.bpm == (134.4).ToString("0.#", CultureInfo.CurrentCulture) + " BPM" &&
+            deckB.bpm == (115.2).ToString("0.#", CultureInfo.CurrentCulture) + " BPM",
+            $"The fader readouts did not match each deck rate and effective BPM ({deckA}, {deckB}).");
+
+        stripA.Reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(a, "playbackRate"), 1) &&
+            stripA.Fader.Value == 0, "Resetting Deck A did not center it or restore its original speed.");
+        RequireDeckCheck(DeckTestNear(await ReadDeckAudioNumber(b, "playbackRate"), .9) && DeckTestNear(stripB.Fader.Value, -.2),
+            "Resetting Deck A should preserve Deck B speed.");
+        stripB.Reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(b, "playbackRate"), 1) &&
+            stripB.Fader.Value == 0, "Resetting Deck B did not center it or restore its original speed.");
+        tempoA.Speed.Value = 1.05;
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(a, "playbackRate"), 1.05) &&
+            DeckTestNear(stripA.Fader.Value, .05) && stripA.RateReadout.Text == "+5%",
+            "A Beatmatch change should update the corresponding vertical fader and its readout.");
+        RequireDeckCheck(stripB.Fader.Value == 0 && DeckTestNear(await ReadDeckAudioNumber(b, "playbackRate"), 1),
+            "The Deck A Beatmatch slider should not modify Deck B.");
+        return new { deckA, deckB, bothReset = true, syncedWithBeatmatch = true };
+    }
+
+    private async Task<object[]> CheckDeckTempoLayouts()
+    {
+        var originalSize = (Width, Height);
+        var wasDocked = SamplerDock.Visibility == Visibility.Visible;
+        var savedOffset = (LayoutScroll.HorizontalOffset, LayoutScroll.VerticalOffset);
+        var layouts = new List<object>();
+        try
+        {
+            foreach (var (label, width, height, docked, compact) in new[]
+            {
+                ("normal", 1440d, 900d, false, false),
+                ("normal with Sampler", 1440d, 900d, true, false),
+                ("compact with Sampler", 900d, 680d, true, true),
+                ("compact", 900d, 680d, false, true)
+            })
+            {
+                Width = width;
+                Height = height;
+                if ((SamplerDock.Visibility == Visibility.Visible) != docked) OpenSampler(this, new RoutedEventArgs());
+                await SettleDeckLayout();
+                LayoutScroll.ApplyTemplate();
+                var viewport = LayoutScroll.Template.FindName("PART_ScrollContentPresenter", LayoutScroll) as FrameworkElement
+                    ?? throw new InvalidOperationException("The deck scroll viewport was not available.");
+                var deckA = await CheckDeckTempoPlacement(a, "Deck A", label, viewport, compact);
+                var deckB = await CheckDeckTempoPlacement(b, "Deck B", label, viewport, compact);
+                layouts.Add(new
+                {
+                    label, docked, window = new { width = ActualWidth, height = ActualHeight },
+                    viewport = new { width = viewport.ActualWidth, height = viewport.ActualHeight },
+                    deckA, deckB
+                });
+            }
+        }
+        finally
+        {
+            (Width, Height) = originalSize;
+            if ((SamplerDock.Visibility == Visibility.Visible) != wasDocked) OpenSampler(this, new RoutedEventArgs());
+            LayoutScroll.ScrollToHorizontalOffset(savedOffset.HorizontalOffset);
+            LayoutScroll.ScrollToVerticalOffset(savedOffset.VerticalOffset);
+            UpdateLayout();
+        }
+        return layouts.ToArray();
+    }
+
+    private async Task<object> CheckDeckTempoPlacement(BrowserDeck deck, string name, string layout,
+        FrameworkElement viewport, bool allowScroll)
+    {
+        LayoutScroll.ScrollToHorizontalOffset(0);
+        LayoutScroll.ScrollToVerticalOffset(0);
+        await SettleDeckLayout();
+
+        var strip = deck.TempoStrip;
+        FrameworkElement[] controls = [strip.Fader, strip.BpmReadout, strip.RateReadout, strip.Reset];
+        RequireDeckCheck(deck.IsAncestorOf(strip) && controls.All(control => strip.IsAncestorOf(control) && control.IsVisible) &&
+            strip.Fader.IsEnabled && strip.Fader.IsHitTestVisible && strip.Reset.IsEnabled && strip.Reset.IsHitTestVisible,
+            $"{name}'s fader, tempo readouts, and Reset should live inside its browser deck ({layout}).");
+        var inside = new Rect(deck.RenderSize);
+        inside.Inflate(1, 1);
+        var browser = BoundsIn(deck.Browser, deck);
+        var bounds = controls.Select(control => BoundsIn(control, deck)).ToArray();
+        RequireDeckCheck(bounds.All(bound => bound.Width > 0 && bound.Height > 0 && inside.Contains(bound) &&
+            bound.Left >= browser.Right - 1) && bounds[0].Height > 30 && bounds[0].Height > bounds[0].Width,
+            $"{name}'s tempo controls should render to the right of its browser, inside the deck ({layout}). " +
+            $"Deck {inside}, browser {browser}, controls {string.Join(" | ", bounds.Select(bound => bound.ToString()))}.");
+
+        bool IsInViewport()
+        {
+            var clip = new Rect(viewport.RenderSize);
+            clip.Inflate(1, 1);
+            return controls.All(control => clip.Contains(BoundsIn(control, viewport)));
+        }
+
+        var initiallyVisible = IsInViewport();
+        if (!initiallyVisible && allowScroll)
+        {
+            deck.BringIntoView(bounds.Aggregate(Rect.Union));
+            await SettleDeckLayout();
+        }
+        RequireDeckCheck(IsInViewport(), $"{name}'s tempo controls are clipped in the {layout} viewport.");
+        return new
+        {
+            deck = RectMeasurements(new Rect(deck.RenderSize)),
+            browser = RectMeasurements(browser),
+            fader = RectMeasurements(bounds[0]),
+            bpm = RectMeasurements(bounds[1]),
+            rate = RectMeasurements(bounds[2]),
+            reset = RectMeasurements(bounds[3]),
+            initiallyVisible,
+            finalOffset = new { horizontal = LayoutScroll.HorizontalOffset, vertical = LayoutScroll.VerticalOffset }
+        };
+    }
+
+    private async Task SettleDeckLayout()
+    {
+        UpdateLayout();
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        UpdateLayout();
+    }
+
+    private static Rect BoundsIn(FrameworkElement element, FrameworkElement ancestor) =>
+        element.TransformToAncestor(ancestor).TransformBounds(new Rect(element.RenderSize));
+
+    private static object RectMeasurements(Rect bounds) => new
+    {
+        x = Math.Round(bounds.X, 2), y = Math.Round(bounds.Y, 2),
+        width = Math.Round(bounds.Width, 2), height = Math.Round(bounds.Height, 2)
+    };
+
+    private async Task CheckInvalidDeckDrop(string folder)
+    {
+        var unsupported = Path.Combine(folder, "unsupported.txt");
+        File.WriteAllText(unsupported, "Not audio");
+        RequireDeckCheck(DropFileOnDeck(a, unsupported) == DragDropEffects.None &&
+            DeckTestNear(await ReadDeckAudioNumber(a, "duration"), 2) &&
+            DeckTestNear(await ReadDeckAudioNumber(b, "duration"), 3),
+            "An unsupported extension should be rejected without replacing the active files.");
+        var corrupt = Path.Combine(folder, "corrupt.wav");
+        File.WriteAllText(corrupt, "Not a WAV header");
+        DropFileOnDeck(a, corrupt);
+        await WaitForDeckCheck(() => Task.FromResult(a.LocalAudioStatus.Contains("Could not decode", StringComparison.OrdinalIgnoreCase)),
+            "A corrupt audio file did not produce the decoder error.");
+        RequireDeckCheck(DeckTestNear(await ReadDeckAudioNumber(b, "duration"), 3),
+            "Deck A's decoder error should preserve Deck B's media.");
+    }
+
+    private static void WriteSilentWav(string path, int seconds)
+    {
+        var silence = new SampleWave(new byte[44100 * 2 * sizeof(short) * seconds]);
+        silence.WriteWav(path, silence.FullRange, overwrite: true);
+    }
+
+    private static DragDropEffects DropFileOnDeck(BrowserDeck deck, string path)
+    {
+        // WPF constructs these arguments internally from OLE. Raising the same
+        // routed event from the WebView exercises the child-to-deck drop route.
+        var type = typeof(DragEventArgs);
+        var constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, binder: null,
+            [typeof(IDataObject), typeof(DragDropKeyStates), typeof(DragDropEffects), typeof(DependencyObject), typeof(Point)],
+            modifiers: null) ?? throw new InvalidOperationException("The WPF drag event constructor is unavailable.");
+        var data = new DataObject(DataFormats.FileDrop, new[] { path });
+        var drop = (DragEventArgs)constructor.Invoke([data, DragDropKeyStates.None, DragDropEffects.Copy, deck.Browser, new Point(20, 20)]);
+        drop.RoutedEvent = DragDrop.PreviewDropEvent;
+        deck.Browser.RaiseEvent(drop);
+        RequireDeckCheck(drop.Handled, "The browser-to-deck route did not handle the file drop.");
+        return drop.Effects;
+    }
+
+    private static bool DeckTestNear(double actual, double expected) => Math.Abs(actual - expected) < .02;
+
+    private static async Task<double> ReadDeckAudioNumber(BrowserDeck deck, string property)
+    {
+        var result = await deck.Browser.ExecuteScriptAsync($"document.querySelector('audio')?.{property}");
+        return double.TryParse(result, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
+    }
+
+    private static async Task WaitForDeckCheck(Func<Task<bool>> condition, string failure)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        try
+        {
+            while (!await condition().WaitAsync(timeout.Token)) await Task.Delay(40, timeout.Token);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            throw new TimeoutException(failure);
+        }
+    }
+
+    private static void RequireDeckCheck(bool condition, string failure)
+    {
+        if (!condition) throw new InvalidOperationException(failure);
+    }
+}

@@ -1,0 +1,165 @@
+<UserControl x:Class="WindowMix.DeckTempoStrip" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:WindowMix"
+ Height="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=local:BrowserDeck}}"
+ MaxHeight="183" Margin="8,0,0,0" VerticalAlignment="Top">
+ <UserControl.Resources>
+  <local:NarrowDeckStripConverter x:Key="NarrowDeck"/>
+  <Style x:Key="EqReadout" TargetType="TextBlock">
+   <Setter Property="HorizontalAlignment" Value="Center"/>
+   <Setter Property="FontSize" Value="9"/>
+   <Setter Property="Foreground" Value="{DynamicResource Wm.Text}"/>
+  </Style>
+  <Style x:Key="EqFader" TargetType="Slider">
+   <Setter Property="Minimum" Value="-12"/>
+   <Setter Property="Maximum" Value="12"/>
+   <Setter Property="Orientation" Value="Vertical"/>
+   <Setter Property="SmallChange" Value="1"/>
+   <Setter Property="LargeChange" Value="3"/>
+   <Setter Property="TickFrequency" Value="1"/>
+   <Setter Property="IsSnapToTickEnabled" Value="True"/>
+   <Setter Property="IsMoveToPointEnabled" Value="True"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Slider">
+      <Grid x:Name="Surface" Margin="1,2" Background="Transparent">
+       <Border Width="3" Background="{DynamicResource Wm.DeckTrack}" CornerRadius="1.5"/>
+       <Border Width="9" Height="1" VerticalAlignment="Center" Background="{DynamicResource Wm.Subtle}"/>
+       <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" Minimum="{TemplateBinding Minimum}"
+              Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}">
+        <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static Slider.DecreaseLarge}" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+        <Track.Thumb>
+         <Thumb Width="11" Height="8" Background="{TemplateBinding Background}">
+          <Thumb.Template>
+           <ControlTemplate TargetType="Thumb">
+            <Border Background="{TemplateBinding Background}" CornerRadius="2"/>
+           </ControlTemplate>
+          </Thumb.Template>
+         </Thumb>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static Slider.IncreaseLarge}" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+       </Track>
+       <Border x:Name="FocusRing" BorderBrush="Transparent" BorderThickness="1" CornerRadius="2" IsHitTestVisible="False"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Wm.Focus}"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".42"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </UserControl.Resources>
+ <UserControl.Style>
+  <Style TargetType="UserControl">
+   <Setter Property="Width" Value="145"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=local:BrowserDeck}, Converter={StaticResource NarrowDeck}}" Value="True">
+     <Setter Property="Width" Value="75"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
+ </UserControl.Style>
+ <Border Background="{DynamicResource Wm.DeckPanel}" BorderBrush="{DynamicResource Wm.Border}" BorderThickness="1" CornerRadius="6" Padding="5,4">
+  <Grid>
+   <Border Margin="-3,-2" BorderThickness="1" BorderBrush="{DynamicResource Wm.PanelRim}" CornerRadius="4" IsHitTestVisible="False"/>
+   <DockPanel>
+    <Grid KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+     <Grid.Style>
+      <Style TargetType="Grid">
+       <Setter Property="DockPanel.Dock" Value="Left"/>
+       <Setter Property="Width" Value="67"/>
+       <Setter Property="Margin" Value="0,0,5,0"/>
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=local:BrowserDeck}, Converter={StaticResource NarrowDeck}}" Value="True">
+         <Setter Property="DockPanel.Dock" Value="Bottom"/>
+         <Setter Property="Width" Value="Auto"/>
+         <Setter Property="Height" Value="68"/>
+         <Setter Property="Margin" Value="0,3,0,0"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </Grid.Style>
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+     </Grid.RowDefinitions>
+     <TextBlock Text="Low" Style="{StaticResource EqReadout}"/>
+     <TextBlock Grid.Column="1" Text="Mid" Style="{StaticResource EqReadout}"/>
+     <TextBlock Grid.Column="2" Text="High" Style="{StaticResource EqReadout}"/>
+     <Slider x:Name="EqLow" Grid.Row="1" Style="{StaticResource EqFader}"/>
+     <Slider x:Name="EqMid" Grid.Row="1" Grid.Column="1" Style="{StaticResource EqFader}"/>
+     <Slider x:Name="EqHigh" Grid.Row="1" Grid.Column="2" Style="{StaticResource EqFader}"/>
+     <TextBlock Grid.Row="2" Style="{StaticResource EqReadout}" Text="{Binding Value, ElementName=EqLow, StringFormat={}{0:+0;-0;0}}"/>
+     <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource EqReadout}" Text="{Binding Value, ElementName=EqMid, StringFormat={}{0:+0;-0;0}}"/>
+     <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource EqReadout}" Text="{Binding Value, ElementName=EqHigh, StringFormat={}{0:+0;-0;0}}"/>
+     <TextBlock x:Name="EqStatus" Grid.Row="3" Grid.ColumnSpan="3" Text="Local / demo" Style="{StaticResource EqReadout}"
+                Foreground="{DynamicResource Wm.Subtle}" Margin="0,2,0,0"
+                ToolTip="EQ works with local files and test tones."/>
+     <Button x:Name="EqReset" Grid.Row="3" Grid.ColumnSpan="3" Content="Reset to 0 dB" FontSize="9" Padding="1,1" Margin="0,1,0,0"
+             Visibility="Collapsed"/>
+    </Grid>
+    <Grid KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
+   <Grid.Resources>
+    <Style x:Key="Readout" TargetType="TextBlock">
+     <Setter Property="HorizontalAlignment" Value="Center"/>
+     <Setter Property="FontSize" Value="11"/>
+     <Setter Property="Foreground" Value="{DynamicResource Wm.Subtle}"/>
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=local:BrowserDeck}, Converter={StaticResource NarrowDeck}}" Value="True">
+       <Setter Property="FontSize" Value="9"/>
+      </DataTrigger>
+     </Style.Triggers>
+    </Style>
+   </Grid.Resources>
+   <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+   </Grid.RowDefinitions>
+   <TextBlock x:Name="BpmReadout" Text="— BPM" FontWeight="SemiBold" Style="{StaticResource Readout}"/>
+   <TextBlock x:Name="RateReadout" Grid.Row="1" Text="0%" Style="{StaticResource Readout}"/>
+   <Slider x:Name="Fader" Grid.Row="2" Minimum="-1" Maximum="1" Orientation="Vertical"
+           SmallChange=".002" LargeChange=".025" IsMoveToPointEnabled="True">
+    <Slider.Template>
+     <ControlTemplate TargetType="Slider">
+      <Grid Width="38" Margin="0,3" Background="Transparent">
+       <Border Width="4" Margin="8,0,0,0" HorizontalAlignment="Left" Background="{DynamicResource Wm.DeckTrack}" CornerRadius="2"/>
+       <Border Width="9" Height="1" Margin="13,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource Wm.Subtle}"/>
+       <TextBlock Text="0%" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Wm.Subtle}" FontSize="9"/>
+       <Track x:Name="PART_Track" Margin="0,0,18,0" Orientation="{TemplateBinding Orientation}"
+              IsDirectionReversed="{TemplateBinding IsDirectionReversed}"
+              Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}">
+        <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static Slider.DecreaseLarge}" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+        <Track.Thumb>
+         <Thumb Width="18" Height="13" Background="{TemplateBinding Background}">
+          <Thumb.Template>
+           <ControlTemplate TargetType="Thumb">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Wm.DisplayText}" BorderThickness="1" CornerRadius="3"/>
+           </ControlTemplate>
+          </Thumb.Template>
+         </Thumb>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static Slider.IncreaseLarge}" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+       </Track>
+      </Grid>
+     </ControlTemplate>
+    </Slider.Template>
+   </Slider>
+   <Button x:Name="Reset" Grid.Row="3" Content="Reset" Margin="0,3,0,0">
+    <Button.Style>
+     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="4,3"/>
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=local:BrowserDeck}, Converter={StaticResource NarrowDeck}}" Value="True">
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="Padding" Value="3,0"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </Button.Style>
+   </Button>
+    </Grid>
+   </DockPanel>
+  </Grid>
+ </Border>
+</UserControl>

@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WindowMix</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0-beta.8</Version>
     <Copyright>Copyright (c) 2026 Volodymyr Tyshkivskyi</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
@@ -19,6 +19,8 @@
   <ItemGroup>
     <EmbeddedResource Include="now-playing.js" />
     <EmbeddedResource Include="deck-transport.js" />
+    <EmbeddedResource Include="deck-eq.js" />
+    <EmbeddedResource Include="windowmix-stems.py" LogicalName="WindowMix.StemWorker" />
     <None Include="../funding.json" Link="funding.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <PropertyGroup Condition="'$(WindowMixDistribution)' == 'true'">

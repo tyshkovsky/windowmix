@@ -36,7 +36,9 @@ public partial class MainWindow
         board.Add("auto-fade", "Automatic transition", FadeButton, new(776, 692, 272, 64));
         board.Add("curve", "Fade curve: equal-power by default", Linear, new(1064, 692, 276, 64));
         BuildTempoControls();
-        if (!selfTest) LoadLayout();
+        LinkDeckEq(a);
+        LinkDeckEq(b);
+        if (!FixtureMode) LoadLayout();
         LayoutSelection.ItemsSource = board.Tiles;
         board.Changed += SyncInspector;
     }
@@ -53,7 +55,7 @@ public partial class MainWindow
         var key = id.ToLowerInvariant();
         board.Add(key+"-back", id+" back", deck.Back, new(x,0,56,56), 48);
         board.Add(key+"-reload", id+" reload", deck.ReloadButton, new(x+64,0,80,56), 64);
-        board.Add(key+"-address", id+" web link or song", deck.Address, new(x+152,0,420,56), 160);
+        board.Add(key+"-address", id+" Search · song or link", deck.Address, new(x+152,0,420,56), 160);
         board.Add(key+"-go", id+" navigate", deck.Go, new(x+580,0,80,56), 56);
         board.Add(key+"-music", id+" music shortcut", deck.Music, new(x,64,212,56), 120);
         board.Add(key+"-youtube", id+" video shortcut", deck.Youtube, new(x+224,64,212,56), 100);

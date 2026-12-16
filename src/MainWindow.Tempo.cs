@@ -22,6 +22,7 @@ public partial class MainWindow
         public readonly CheckBox Follow = new() { Content = "Follow other tempo", Foreground = Brushes.White };
         public readonly TextBlock Info = new() { Text = "Play a track, then click Check BPM or tap the beat.", Foreground = Brushes.LightSlateGray, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         public readonly TapTempo Taps = new();
+        public readonly DeckLoopControls Loop = new();
         public TransportState State = new();
         public double? BaseBpm, BeatAnchor;
         public bool Manual, SettingSpeed, AnalysisBlocked;
@@ -48,6 +49,7 @@ public partial class MainWindow
     {
         tempoA = new(a,recordA); tempoB = new(b,recordB);
         AddTempoDeck(tempoA,tempoB,"a",0); AddTempoDeck(tempoB,tempoA,"b",680);
+        BuildDeckFaders();
         tempoTimer.Tick += async (_, _) => {
             if (tempoBusy || closed) return;
             tempoBusy = true;
@@ -86,6 +88,7 @@ public partial class MainWindow
         AddButton("nudge-forward-"+id,"Nudge "+name+" forward 20 ms","Nudge +",async (_,_) => await Nudge(deck,.02),new(x+168,956,152,64));
         board.Add("follow-"+id,"Automatic tempo sync "+name,deck.Follow,new(x+336,956,324,64));
         board.Add("tempo-status-"+id,"Tempo / playback "+name,deck.Info,new(x,1036,660,76),200,64);
+        AddDeckLoopControls(deck, id, x);
         deck.Speed.ValueChanged += (_,_) => { if (!deck.SettingSpeed) { deck.Follow.IsChecked = false; _ = ApplySpeed(deck); } };
         deck.Pitch.Click += (_,_) => _ = ApplySpeed(deck);
         deck.Speed.MouseDoubleClick += (_,_) => SetSpeed(deck,1);
@@ -96,6 +99,7 @@ public partial class MainWindow
             ++deck.RateRevision;
             deck.AppliedRate = 1;
             deck.SettingSpeed = true; deck.Speed.Value = 1; deck.SettingSpeed = false;
+            RefreshDeckFaderFeedback(deck);
         };
     }
     private void ClearTempoTrack(TempoDeck deck)
@@ -110,7 +114,10 @@ public partial class MainWindow
         deck.Follow.IsChecked = false;
         deck.State = new();
         deck.AnalysisBlocked = false;
+        deck.Loop.Displayed = false;
+        deck.Loop.Info.Text = DeckLoopControls.ReadyMessage;
         deck.Record.SetTempo(null,"Check BPM",1);
+        RefreshDeckFaderFeedback(deck);
     }
     private void UpdateTempoProcessIds()
     {
@@ -221,10 +228,11 @@ public partial class MainWindow
         }
     }
 
-    private static void UpdateBpmBadge(TempoDeck deck)
+    private void UpdateBpmBadge(TempoDeck deck)
     {
         var source = deck.Manual ? "Manual / tap" : deck.BaseBpm.HasValue ? "Estimated" : "Check BPM";
         deck.Record.SetTempo(deck.BaseBpm * deck.AppliedRate,$"{source}  |  {deck.AppliedRate:P0}",deck.AppliedRate,deck.Scan?.Progress);
+        RefreshDeckFaderFeedback(deck);
     }
     private void SetSpeed(TempoDeck deck, double rate)
     {
@@ -256,7 +264,11 @@ public partial class MainWindow
                     if (!checking) deck.Info.Text = $"Speed {state.Rate:P1}." + (deck.Pitch.IsChecked == true && !state.PitchSupported ? " Pitch preservation unavailable." : "");
                     UpdateBpmBadge(deck);
                 }
-                else deck.Info.Text = "Speed unavailable: " + ExplainTransport(state.Reason);
+                else
+                {
+                    deck.Info.Text = "Speed unavailable: " + ExplainTransport(state.Reason);
+                    RefreshDeckFaderFeedback(deck);
+                }
             } while (revision != deck.RateRevision && !closed);
         }
         finally { deck.RateBusy = false; }
@@ -280,6 +292,7 @@ public partial class MainWindow
         deck.AnalysisBlocked = blocked;
         if (blocked)
         {
+            RefreshLoopStatus(deck, state);
             CancelScan(deck,"Playback changed. Check BPM when the song is playing on its own.");
             return;
         }
@@ -307,6 +320,7 @@ public partial class MainWindow
                 deck.Info.Text = $"Website changed speed to {state.Rate:P1}. Move the speed control to apply again.";
             }
         }
+        RefreshLoopStatus(deck, state);
         UpdateBpmBadge(deck);
     }
     private void ApplyManualBpm(TempoDeck deck)
@@ -429,7 +443,7 @@ public partial class MainWindow
         finally { follower.Aligning = false; }
     }
 
-    private sealed record TempoSelfTestResult(bool Passed, double A, double B, bool ScanOnDemand, bool HideWorks, long ScanMs, bool FadedOutDetected, bool Synced, bool AlignmentAccepted, double Rate, bool Followed, bool Reset, bool NudgeAccepted);
+    private sealed record TempoSelfTestResult(bool Passed, double A, double B, bool ScanOnDemand, bool HideWorks, long ScanMs, bool FadedOutDetected, bool Synced, bool AlignmentAccepted, double Rate, bool Followed, bool Reset, bool NudgeAccepted, bool LoopPassed);
     private async Task<TempoSelfTestResult> RunTempoSelfTest()
     {
         Crossfader.Value = 0;
@@ -472,8 +486,10 @@ public partial class MainWindow
         var reset = tempoB.Follow.IsChecked != true && Math.Abs((await DeckTransport.SendAsync(b,new { op = "sample" })).Rate-1)<.001;
         SelfTestTrace("Testing nudge");
         var nudge = await DeckTransport.SendAsync(b,new { op = "nudge", seconds = .02 });
-        return new(idleBefore && stopped && hideWorks && scanMs < 6500 && Math.Abs(bpmA-120)<2 && Math.Abs(bpmB-128)<2 && faded && synced && alignment && followed && reset && nudge.Ok,
-            bpmA,bpmB,idleBefore && stopped,hideWorks,scanMs,faded,synced,alignment,rate,followed,reset,nudge.Ok);
+        SelfTestTrace("Testing deck looping");
+        var loop = await RunDeckLoopSelfTest(tempoA);
+        return new(idleBefore && stopped && hideWorks && scanMs < 6500 && Math.Abs(bpmA-120)<2 && Math.Abs(bpmB-128)<2 && faded && synced && alignment && followed && reset && nudge.Ok && loop,
+            bpmA,bpmB,idleBefore && stopped,hideWorks,scanMs,faded,synced,alignment,rate,followed,reset,nudge.Ok,loop);
     }
     private async Task Nudge(TempoDeck deck, double seconds)
     {

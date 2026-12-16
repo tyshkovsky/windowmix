@@ -24,16 +24,23 @@ public partial class MainWindow : Window
     private AccountsWindow? accountsWindow;
     private AccountSession? accounts;
     private readonly bool selfTest = Environment.GetCommandLineArgs().Contains("--self-test");
+    private readonly bool deckSelfTest = Environment.GetCommandLineArgs().Contains("--deck-self-test");
+    private readonly bool appearanceSelfTest = Environment.GetCommandLineArgs().Contains("--appearance-self-test");
+    private readonly bool appearancePreview = Environment.GetCommandLineArgs().Contains("--appearance-preview");
+    private readonly bool eqSelfTest = Environment.GetCommandLineArgs().Contains("--eq-self-test");
+    private bool FixtureMode => selfTest || deckSelfTest || appearanceSelfTest || appearancePreview || eqSelfTest;
     public MainWindow()
     {
-        var layoutFolder = selfTest ? Path.Combine(AppContext.BaseDirectory, "test-profiles")
+        var layoutFolder = FixtureMode ? Path.Combine(AppContext.BaseDirectory, "test-profiles")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix");
         layoutPath = Path.Combine(layoutFolder, "layout.json");
+        appearancePath = Path.Combine(layoutFolder, "appearance.json");
         InitializeComponent();
+        SetAppearance(MixerAppearance.Load(appearancePath), persist: false);
         BuildLayout();
         LoadSoundSettings();
         UpdateFadeButton();
-        midi = new MidiController(Dispatcher, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "midi-mappings.json"));
+        midi = new MidiController(Dispatcher, Path.Combine(layoutFolder, "midi-mappings.json"));
         midi.ActionReceived += ApplyMidi;
         timer.Tick += (_, _) => Tick();
         foreach (var slider in new[] { Crossfader, Master, a.Trim, b.Trim })
@@ -47,6 +54,8 @@ public partial class MainWindow : Window
         b.NavigationChanged += () => { _ = recordB.UpdateAsync(NowPlayingSnapshot.Empty); };
         a.AudioStarted += () => RequestAudioConnection(0);
         b.AudioStarted += () => RequestAudioConnection(1);
+        a.BrowserProcessFailed += DisconnectRecentSampler;
+        b.BrowserProcessFailed += DisconnectRecentSampler;
         Crossfader.PreviewMouseDown += (_, _) => StopFade();
         Crossfader.PreviewKeyDown += (_, _) => StopFade();
     }
@@ -97,6 +106,7 @@ public partial class MainWindow : Window
         if (closed) return;
         mixer.Discover(a.Ready ? a.Environment : null, b.Ready ? b.Environment : null);
         UpdateTempoProcessIds();
+        ConnectRecentSampler();
         discovery.Restart();
     }
     private void SelfTestTrace(string stage)
@@ -109,13 +119,14 @@ public partial class MainWindow : Window
         try
         {
             SelfTestTrace("Initializing browsers");
-            var root = selfTest ? Path.Combine(AppContext.BaseDirectory, "test-profiles") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "Profiles");
-            await Task.WhenAll(a.Initialize(root, selfTest,true), b.Initialize(root, selfTest,true));
+            var testing = FixtureMode;
+            var root = testing ? Path.Combine(AppContext.BaseDirectory, "test-profiles") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "Profiles");
+            await Task.WhenAll(a.Initialize(root, testing,true), b.Initialize(root, testing,true));
             if (closed) return;
             SelfTestTrace("Browsers ready");
-            accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,selfTest ? "test-shared-accounts.json" : "shared-accounts.json"));
+            accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,testing ? "test-shared-accounts.json" : "shared-accounts.json"));
             string? accountsWarning = accounts.LoadWarning;
-            if (!selfTest)
+            if (!testing)
             {
                 try { await accounts.SynchronizeEnabledAsync(a.Browser.CoreWebView2,b.Browser.CoreWebView2); }
                 catch { accountsWarning = "Shared session could not be refreshed. Open Accounts to apply it again."; }
@@ -133,11 +144,30 @@ public partial class MainWindow : Window
             tempoTimer.Start();
             SelfTestTrace("Tempo initialized");
             if (layoutLoadError != null) Status.Text = layoutLoadError; if (selfTest) await Dispatcher.InvokeAsync(RunSelfTest, DispatcherPriority.Normal).Task.Unwrap();
+            if (deckSelfTest) await RunDeckSelfTest();
+            if (appearanceSelfTest) await RunAppearanceSelfTest();
+            if (appearancePreview) await ShowAppearancePreview();
+            if (eqSelfTest) await RunEqSelfTest();
         }
         catch (Exception ex)
         {
             EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true; Status.Text = "Could not start: " + ex.Message + " · Check that Microsoft Edge WebView2 Runtime is installed, then restart.";
             if (selfTest) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() })); Close(); }
+            if (deckSelfTest)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
+            if (appearanceSelfTest || appearancePreview)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "appearance-self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
+            if (eqSelfTest)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "eq-self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
         }
     }
     private void OpenAccounts(object sender, RoutedEventArgs e)
@@ -261,7 +291,7 @@ public partial class MainWindow : Window
     }
     private void OnClosed(object? sender, EventArgs e)
     {
-        closed = true; timer.Stop(); artworkTimer.Stop(); tempoTimer.Stop(); tempoA.Dispose(); tempoB.Dispose(); recordA.Dispose(); recordB.Dispose(); accountsWindow?.Close(); soundSettingsWindow?.Close(); midiWindow?.Close(); midi.Dispose(); mixer.Dispose(); a.Dispose(); b.Dispose();
+        closed = true; timer.Stop(); artworkTimer.Stop(); tempoTimer.Stop(); tempoA.Dispose(); tempoB.Dispose(); recordA.Dispose(); recordB.Dispose(); accountsWindow?.Close(); soundSettingsWindow?.Close(); midiWindow?.Close(); samplerHost?.Dispose(); DisconnectRecentSampler(); midi.Dispose(); mixer.Dispose(); a.Dispose(); b.Dispose();
     }
     private async Task RunSelfTest()
     {
@@ -338,6 +368,14 @@ public partial class MainWindow : Window
         artworkOk &= recordA.IsSpinning;
         passed &= artworkOk;
 
+        bool? samplerOk = null;
+        if (Environment.GetCommandLineArgs().Contains("--check-sampler"))
+        {
+            SelfTestTrace("Testing deck and mix sampling");
+            samplerOk = await RunSamplerSelfTest();
+            passed &= samplerOk == true;
+        }
+
         SelfTestTrace("Testing account views and copy");
         var accountViewsOk = TestAccountViews();
         var accountOk = await AccountSessionSelfTest.RunAsync(a.Browser.CoreWebView2,b.Browser.CoreWebView2,SelfTestTrace).WaitAsync(TimeSpan.FromSeconds(20));
@@ -350,7 +388,7 @@ public partial class MainWindow : Window
         passed &= muteOk;
         var wheelCheck = await TestDeckWheel();
         passed &= wheelCheck.Passed;
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed, settingsOk, zoomOk, wheelCheck, crossfadeResponseMs, layoutOk, layoutSaveOk, layoutShareOk, artworkOk, accountViewsOk, accountOk, tempoCheck, muteOk, rows, browserA, browserB, diagnostics = mixer.Diagnostics, error = mixer.Error }, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed, settingsOk, zoomOk, wheelCheck, crossfadeResponseMs, layoutOk, layoutSaveOk, layoutShareOk, artworkOk, samplerOk, accountViewsOk, accountOk, tempoCheck, muteOk, rows, browserA, browserB, diagnostics = mixer.Diagnostics, error = mixer.Error }, new JsonSerializerOptions { WriteIndented = true }));
         Close();
     }
 }
