@@ -38,6 +38,53 @@ public partial class MainWindow
         return (int)Math.Round(Math.Atan2(d.X,-d.Y)*180/Math.PI);
     }
 
+    private async Task CheckNeedleMotion()
+    {
+        meterClock.Stop();
+        try
+        {
+            await WaitForDeckCheck(()=>Task.FromResult(!meterPending),"Meter read pending");
+            var trace=new List<object>();
+            async Task<int> Sweep(bool rise)
+            {
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                leftMeter.Update(rise ? .2 : null);
+                rightMeter.Update(rise ? .05 : 0);
+                var readings=new HashSet<int>();
+                int previous=rise ? -44 : 30, t90=-1;
+                while (clock.ElapsedMilliseconds < (rise ? 570 : 1050))
+                {
+                    await Task.Delay(14);
+                    int ms=(int)clock.ElapsedMilliseconds;
+                    int l=NeedleDegrees(leftMeter),r=NeedleDegrees(rightMeter);
+                    trace.Add(new {rise,ms,l,r});
+                    RequireDeckCheck(l>=-44 && l<=30 && (rise ? l>=previous : l<=previous),"Needle reversal or overshoot");
+                    previous=l;
+                    readings.Add(l);
+                    if (t90<0 && (rise ? l>=23 : l<=-37)) t90=ms;
+                }
+                RequireDeckCheck(readings.Count>=5 && previous==(rise ? 30 : -44) &&
+                    NeedleDegrees(rightMeter)==(rise ? -13 : -44) &&
+                    leftMeter.Available==rise && rightMeter.Available,"Needle settling / N/A");
+                return t90;
+            }
+            int riseMs=await Sweep(true),fallMs=await Sweep(false);
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"motion.json"),
+                JsonSerializer.Serialize(new{riseMs,fallMs,trace}));
+            RequireDeckCheck(riseMs is >=150 and <330 && fallMs>riseMs+75 && fallMs<600,"Needle response time");
+            foreach(int goal in new[]{30,-44})
+            {
+                double start=goal==30 ? -44 : 30;
+                var once=GrooveMeter.Step(start,0,goal,.2);
+                var (angle,speed)=(start,0d);
+                foreach(double dt in new[]{.009,.041,.016,.079,.055})
+                    (angle,speed)=GrooveMeter.Step(angle,speed,goal,dt);
+                RequireDeckCheck(Math.Abs(once.Angle-angle)<1e-8 && Math.Abs(once.Speed-speed)<1e-8,"Cadence changed motion");
+            }
+        }
+        finally { meterClock.Start(); }
+    }
+
     private async Task CheckLiveMeters()
     {
         RequireDeckCheck(SilentDeckTest && a.Browser.CoreWebView2.IsMuted && b.Browser.CoreWebView2.IsMuted &&
@@ -51,7 +98,7 @@ public partial class MainWindow
         PublishMixTargets();
         async Task<(int l,int r)> Observe(string name,Func<int,int,bool> valid)
         {
-            await Task.Delay(420);
+            await Task.Delay(870);
             (int l,int r) read=default;
             for(int i=0;i<30;i++)
             {
@@ -114,6 +161,7 @@ public partial class MainWindow
         await Observe("silence",(l,r)=>l==-44 && r==-44);
         await a.Browser.ExecuteScriptAsync("stop()");
         await Observe("stop",(l,r)=>l==-44 && r==-44);
+        await CheckNeedleMotion();
         mixingStarted=false;
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"deck-self-test.json"),
             JsonSerializer.Serialize(new{passed=true,rows,isolatedBandResets=24}));
