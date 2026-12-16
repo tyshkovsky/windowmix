@@ -118,7 +118,9 @@ public partial class MainWindow
         var frequency = Environment.GetCommandLineArgs().Contains("--frequency-test");
         var fileA = Path.Combine(root,frequency ? "Low Mid High Mix.wav" : "Sunset Drive.wav");
         var fileB = Path.Combine(root,frequency ? "High Mid Low Mix.wav" : "Nightwalk.wav");
-        if (frequency) await Task.Run(() => SamplerView.WriteFrequencyFixture(fileA,fileB));
+        var meterTest=Environment.GetCommandLineArgs().Contains("--meter-test");
+        if (meterTest) await Task.Run(()=>{ WriteMeterTone(fileA,false); WriteMeterTone(fileB,true); });
+        else if (frequency) await Task.Run(() => SamplerView.WriteFrequencyFixture(fileA,fileB));
         else SamplerView.WriteGrooveFixture(fileA,fileB);
         AccountsButton.IsEnabled = EditLayoutButton.IsEnabled = true;
         SetGroove(true);
@@ -148,16 +150,7 @@ public partial class MainWindow
         await RefreshArtwork(a,recordA); await RefreshArtwork(b,recordB);
         tempoA.BaseBpm = 124; tempoB.BaseBpm = 126;
         UpdateBpmBadge(tempoA); UpdateBpmBadge(tempoB);
-        double now = 0;
-        recentDeckCapture = new SamplerRollingCapture(SampleCaptureSource.Mix, () => now);
-        for (int id = 1; id <= 2; id++)
-        {
-            var data = new short[4410 * 2];
-            for (int i=0;i<4410;i++) data[i*2+id-1] = (short)((id==1 ? 2700 : 3600)*Math.Sin(i*.07));
-            recentDeckCapture.Push(id == 2, data, 0);
-        }
-        now = .1;
-        RequireDeckCheck(recentDeckCapture.Meter() is { L: > .05 and < .07,R: > .07 and < .09 },"Stereo metering");
+        if (meterTest) { await CheckLiveMeters(); return; }
         var view = samplerHost!.View;
         if (frequency) await view.LoadFrequencyFixture();
         else view.LoadGrooveFixture();

@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace WindowMix;
 
+internal readonly record struct StereoLevel(double L,double R);
+
 public sealed partial class BrowserDeck
 {
     private static readonly Lazy<string> DeckEqResource = new(() =>
@@ -13,6 +15,17 @@ public sealed partial class BrowserDeck
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     });
+    internal async Task<StereoLevel?> ReadEqLevels()
+    {
+        if (!Ready || Browser.Source is not { IsAbsoluteUri:true } source ||
+            !(IsLocalAudioPage(source) || NavigationGeneration==deckEqDemoGeneration && source.Scheme is "about" or "data")) return null;
+        var expected=JsonSerializer.Serialize(source.AbsoluteUri);
+        var json=await Browser.ExecuteScriptAsync($"location.href === {expected} ? window.WindowMixDeckEq?.levels() : null");
+        if (JsonSerializer.Deserialize<double[]>(json) is [var l,var r] && double.IsFinite(l) && double.IsFinite(r))
+            return new(l,r);
+        return null;
+    }
+
     private long deckEqDemoGeneration = -1;
 
     internal static string DeckEqScript => DeckEqResource.Value;

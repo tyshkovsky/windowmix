@@ -24,7 +24,13 @@ internal partial class DeckTempoStrip : UserControl
         foreach (var (slider, band) in new[] { (EqLow, "Low"), (EqMid, "Mid"), (EqHigh, "High") })
         {
             slider.SetResourceReference(Control.BackgroundProperty, accent);
-            slider.ToolTip = $"{band} EQ (−12 to +12 dB). The center is neutral.";
+            slider.ToolTip = $"{band} EQ (−12 to +12 dB). Double-click to reset this band to 0 dB.";
+            slider.PreviewMouseDoubleClick += (_,e) =>
+            {
+                if (e.ChangedButton != System.Windows.Input.MouseButton.Left) return;
+                slider.SetCurrentValue(Slider.ValueProperty,0d);
+                e.Handled=true;
+            };
             AutomationProperties.SetName(slider, $"Deck {deck} {band} EQ gain in decibels");
         }
         EqReset.ToolTip = $"Reset all Deck {deck} EQ bands to 0 dB.";

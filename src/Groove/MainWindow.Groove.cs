@@ -23,13 +23,39 @@ public partial class MainWindow
     private void InitializeGroove(string folder)
     {
         groovePath = Path.Combine(folder,"groove-layout.txt");
-        meterClock.Tick += (_,_) =>
-        {
-            var reading = Volatile.Read(ref recentDeckCapture)?.Meter();
-            leftMeter.Update(reading?.L);
-            rightMeter.Update(reading?.R);
-        };
+        meterClock.Tick += ReadGrooveMeters;
         Closed += (_,_) => meterClock.Stop();
+    }
+
+    private bool meterPending;
+    private async void ReadGrooveMeters(object? sender,EventArgs args)
+    {
+        if (closed || !grooveActive || meterPending) return;
+        meterPending=true;
+        try
+        {
+            var generations=(a.NavigationGeneration,b.NavigationGeneration);
+            var pair=await Task.WhenAll(a.ReadEqLevels(),b.ReadEqLevels()).WaitAsync(TimeSpan.FromMilliseconds(400));
+            if (closed || !grooveActive || generations!=(a.NavigationGeneration,b.NavigationGeneration)) return;
+            var sessions=mixer.RequestLevels(pair[0]==null && currentA>0,pair[1]==null && currentB>0);
+            var first=pair[0] ?? sessions.A;
+            var second=pair[1] ?? sessions.B;
+            // Independent sources add in power. Session peaks are a fallback, not PCM.
+            if ((currentA<=0 || first==null) && (currentB<=0 || second==null))
+            {
+                leftMeter.Update(currentA==0 && currentB==0 ? 0 : null);
+                rightMeter.Update(currentA==0 && currentB==0 ? 0 : null);
+                return;
+            }
+            double Level(double x,double y) => Math.Sqrt(Math.Pow(x*currentA,2)+Math.Pow(y*currentB,2));
+            leftMeter.Update(Level(first?.L??0,second?.L??0));
+            rightMeter.Update(Level(first?.R??0,second?.R??0));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or System.Text.Json.JsonException or System.Runtime.InteropServices.COMException or OperationCanceledException)
+        {
+            leftMeter.Update(null); rightMeter.Update(null);
+        }
+        finally { meterPending=false; }
     }
 
     private void RestoreGroove()
@@ -125,7 +151,7 @@ public partial class MainWindow
         {
             AutomationProperties.SetName(meter,index==0 ? "Left mix meter" : "Right mix meter");
             var meterSlot = new Border { Child = meter, Margin = new Thickness(2),
-                ToolTip = "Stereo mix RMS · 0 VU = −18 dBFS · N/A when recent audio capture is unavailable" };
+                ToolTip = "Estimated stereo mix · 0 VU at −14 dBFS local RMS or −3 dBFS session peak · excludes unavailable sources" };
             parts.Finally(() => meterSlot.Child = null);
             Put(mix,meterSlot,index);
             var strip = deck.TempoStrip;

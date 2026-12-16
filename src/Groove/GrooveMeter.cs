@@ -13,8 +13,8 @@ internal sealed class GrooveMeter(string channel) : FrameworkElement
     private static readonly Brush dark = Ink("#311B0B"), red = Ink("#A62D12");
     internal void Update(double? rms)
     {
-        // Relative VU scale, 0 at -18 dBFS RMS. No device input or invented motion.
-        var next = rms is > 0 ? (int)Math.Clamp(30 + 3.6 * (20 * Math.Log10(rms.Value) + 18), -44, 44) : -44;
+        // Relative VU scale, 0 at -14 dBFS RMS. No device input or invented motion.
+        var next = rms is > 0 ? (int)Math.Clamp(30 + 3.6 * (20 * Math.Log10(rms.Value) + 14), -44, 44) : -44;
         if (angle == next && available == rms.HasValue) return;
         angle = next; available = rms.HasValue;
         InvalidateVisual();

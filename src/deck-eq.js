@@ -98,6 +98,42 @@
         }
     }
 
+    // A read-only branch on the app-owned EQ. Only scalar channel levels leave the page.
+    function levels() {
+        let left = 0, right = 0, available = false;
+        for (const graph of graphs) {
+            const { context, nodes } = graph;
+            if (context.state !== 'running') continue;
+            if (!graph.meter) {
+                // Use speaker mixing for mono inputs, then analyse L and R separately.
+                const stereo = context.createGain();
+                stereo.channelCount = 2;
+                stereo.channelCountMode = 'explicit';
+                const split = context.createChannelSplitter(2);
+                stereo.connect(split);
+                const channels = [0, 1].map(index => {
+                    const analyser = context.createAnalyser();
+                    analyser.fftSize = 4096;
+                    split.connect(analyser, index);
+                    return analyser;
+                });
+                nodes[2].connect(stereo);
+                graph.meter = { channels, data: new Float32Array(4096) };
+            }
+            const { channels, data } = graph.meter;
+            function power(channel) {
+                channel.getFloatTimeDomainData(data);
+                let sum = 0;
+                for (const sample of data) sum += sample * sample;
+                return sum / data.length;
+            }
+            left += power(channels[0]);
+            right += power(channels[1]);
+            available = true;
+        }
+        return available ? [Math.sqrt(left), Math.sqrt(right)] : null;
+    }
+
     function getState() {
         return {
             gains: [...gains],
@@ -107,6 +143,6 @@
     }
 
     Object.defineProperty(window, 'WindowMixDeckEq', {
-        value: Object.freeze({ input, connectMedia, setGains, getState, playbackContext })
+        value: Object.freeze({ input, connectMedia, setGains, getState, playbackContext, levels })
     });
 })();

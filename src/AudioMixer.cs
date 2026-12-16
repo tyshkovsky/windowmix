@@ -72,6 +72,22 @@ public sealed class AudioMixer : IDisposable
         }
     }
 
+    private sealed record MeterSnapshot(StereoLevel? A,StereoLevel? B,long At);
+    private volatile MeterSnapshot levels=new(null,null,0);
+    private int meterRequest;
+
+    internal (StereoLevel? A,StereoLevel? B) RequestLevels(bool a,bool b)
+    {
+        lock (mailbox)
+        {
+            if (disposed || worker==null || (!a && !b)) return default;
+            meterRequest=(a?1:0)|(b?2:0);
+            workAvailable.Set();
+        }
+        var sample=levels;
+        return Environment.TickCount64-sample.At<250 ? (sample.A,sample.B) : default;
+    }
+
     private void Run()
     {
         using var sessions = new AudioMixerSessions();
@@ -109,14 +125,20 @@ public sealed class AudioMixer : IDisposable
             {
                 workAvailable.WaitOne(moving ? 8 : Timeout.Infinite);
                 Discovery? discovery;
+                int requested;
                 lock (mailbox)
                 {
                     if (disposed) break;
+                    requested=meterRequest;
+                    meterRequest=0;
                     discovery = pendingDiscovery;
                     pendingDiscovery = null;
                 }
 
                 UpdateGains(false);
+                if (requested!=0)
+                    levels=new((requested&1)!=0 ? sessions.ReadLevel(0) : null,
+                        (requested&2)!=0 ? sessions.ReadLevel(1) : null,Environment.TickCount64);
                 if (discovery == null) continue;
 
                 // Service the fader between discovery calls. New sessions
