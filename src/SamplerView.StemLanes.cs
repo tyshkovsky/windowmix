@@ -82,6 +82,13 @@ public partial class SamplerView
         var save = StemButton("Save WAV…", $"Save {stem} stem as WAV");
         save.Click += (_, _) => SaveStemLane(stem);
         actions.Children.Add(save);
+        if (stem != SamplerStem.Drums)
+        {
+            var notes = StemButton("Map Notes", $"Map {stem} selection to MIDI");
+            notes.Click += async (_, _) => await OpenNotes(stem);
+            actions.Children.Add(notes);
+            noteButtons[stem] = notes;
+        }
 
         var gateRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
         var gate = new CheckBox { Content = "Gate", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };

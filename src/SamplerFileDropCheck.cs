@@ -12,7 +12,10 @@ internal static class SamplerFileDropCheck
 {
     private const short CfHdrop = 15;
 
-    internal static bool Matches(DataObject data, SampleWave take, SampleRange range)
+    internal static bool Matches(DataObject data, SampleWave take, SampleRange range) =>
+        MatchesFile(data, ".wav", path => MatchesWav(path, take, range));
+
+    internal static bool MatchesFile(DataObject data, string extension, Func<string,bool> check)
     {
         var format = new FORMATETC
         {
@@ -39,8 +42,8 @@ internal static class SamplerFileDropCheck
 
                 var path = file.ToString();
                 return Path.IsPathFullyQualified(path) &&
-                    Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase) &&
-                    MatchesWav(path, take, range);
+                    Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) &&
+                    check(path);
             }
             finally { ReleaseStgMedium(ref medium); }
         }
