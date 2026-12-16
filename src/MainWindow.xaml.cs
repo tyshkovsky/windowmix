@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         layoutPath = Path.Combine(layoutFolder, "layout.json");
         appearancePath = Path.Combine(layoutFolder, "appearance.json");
         InitializeComponent();
+        Title = $"WindowMix {typeof(MainWindow).Assembly.GetName().Version!.ToString(3)} - customizable mixer";
         SetAppearance(MixerAppearance.Load(appearancePath), persist: false);
         BuildLayout();
         if (!FixtureMode) LoadSoundSettings();
