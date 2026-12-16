@@ -5,6 +5,17 @@
  FontFamily="Segoe UI" Background="{DynamicResource Wm.Window}" Foreground="{DynamicResource Wm.Text}">
  <DockPanel>
  <Button DockPanel.Dock="Top" x:Name="CassetteReturn" Content="Back to cassette" Visibility="Collapsed" Click="ReturnToCassette"/>
+ <DockPanel DockPanel.Dock="Top" x:Name="OutputPanel" Visibility="Collapsed" Margin="8,3">
+  <Button x:Name="RefreshEndpoint" Content="Refresh" Click="RefreshOutputDevice" Padding="6,2" DockPanel.Dock="Right"/>
+  <TextBlock x:Name="OutputState" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0" DockPanel.Dock="Right"/>
+  <ProgressBar x:Name="OutputLevel" Maximum="1" Height="9" Width="65" AutomationProperties.Name="Output peak" VerticalAlignment="Center" DockPanel.Dock="Right"/>
+  <StackPanel>
+   <TextBlock x:Name="OutputName" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+   <CheckBox x:Name="OutputPermission" ToolTip="Includes all apps and alerts playing on this device." Foreground="{DynamicResource Wm.Text}" Click="ConfirmOutput">
+    <TextBlock TextWrapping="Wrap" Text="I have permission to record this mix"/>
+   </CheckBox>
+  </StackPanel>
+ </DockPanel>
  <Grid>
  <Grid x:Name="TapeHost" Visibility="Collapsed"/>
  <ScrollViewer x:Name="StandardSampler" Margin="14" Focusable="False" HorizontalScrollBarVisibility="Disabled">
@@ -151,7 +162,7 @@
     <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,8">
      <ComboBox x:Name="CaptureSource" Width="142" Height="33" Margin="0,0,8,0" SelectedIndex="0"
                AutomationProperties.Name="Recording source">
-      <ComboBoxItem Content="Deck A"/><ComboBoxItem Content="Deck B"/><ComboBoxItem Content="Crossfaded mix"/>
+      <ComboBoxItem Content="Deck A"/><ComboBoxItem Content="Deck B"/><ComboBoxItem Content="Crossfaded mix"/><ComboBoxItem Content="Windows Output"/>
      </ComboBox>
       <Button x:Name="RecordButton" Content="Record New" Background="{DynamicResource Wm.Record}" Click="ToggleRecord"
               ToolTip="Create a new raw take. Existing splits stay available."/>

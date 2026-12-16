@@ -22,8 +22,13 @@ public partial class SamplerView
             SampleCaptureSource.Mix => [new(a, false, gainA), new(b, true, gainB)],
             _ => throw new InvalidOperationException("Choose a local source.")
         };
+        EnableCaptureControls();
+    }
+
+    private void EnableCaptureControls()
+    {
         ArmRecent.Visibility = Visibility.Visible;
-        CaptureSource.SelectionChanged += (_, _) => StopRolling("Source changed. Arm again to start fresh.");
+        CaptureSource.SelectionChanged += (_, _) => SelectInput();
         rollingTimer.Tick += async (_, _) => await DrainRolling();
         SamplerStatus.Text = "Arm 30 s keeps local files in memory. Mix requires two local decks.";
     }
@@ -36,19 +41,20 @@ public partial class SamplerView
 
     private async Task StartRolling()
     {
-        if (closed || ring != null || selectLocal == null) return;
+        if (closed || ring != null || (!IsWindowsOutput && selectLocal == null)) return;
         var source = (SampleCaptureSource)CaptureSource.SelectedIndex;
         SamplerRollingCapture? started = null;
         try
         {
-            taps = selectLocal(source);
+            taps = IsWindowsOutput ? [] : selectLocal!(source);
             started = ring = new(source, () => ProcessLoopback.ClockSeconds);
             ArmRecent.Content = "Arming…";
-            await Task.WhenAll(taps.Select(t => t.Start())).WaitAsync(TimeSpan.FromSeconds(4));
+            if (IsWindowsOutput) await ArmOutput(started);
+            else await Task.WhenAll(taps.Select(t => t.Start())).WaitAsync(TimeSpan.FromSeconds(4));
             if (ring != started) return;
             RollingChanged?.Invoke(started);
             SetHistorySource(started.Snapshot);
-            SamplerStatus.Text = "Armed · local files only. Grab creates a take. Disarm clears the buffer.";
+            SamplerStatus.Text = IsWindowsOutput ? "Windows Output armed. Grab creates a take. Disarm to preview or record manually." : "Armed · local files only. Grab creates a take. Disarm clears the buffer.";
             rollingTimer.Start();
             await DrainRolling();
         }
@@ -75,6 +81,7 @@ public partial class SamplerView
         {
             await Task.WhenAll(taps.Select(t => t.Drain(current))).WaitAsync(TimeSpan.FromSeconds(3));
             if (ring != current) return;
+            UpdateOutputLevel();
             var caption = taps.Any(t => t.Waiting) ? "● ARMED · Press play" : $"● ARMED  {current.Seconds:00} s";
             if (!Equals(ArmRecent.Content, caption)) ArmRecent.Content = caption;
         }
@@ -86,9 +93,18 @@ public partial class SamplerView
 
     internal void StopRolling(string? message = null)
     {
-        if (selectLocal == null) return;
+        if (selectLocal == null && ring == null && ArmRecent.IsChecked != true) return;
         var wasActive = ArmRecent.IsChecked == true || ring != null;
         rollingTimer.Stop();
+        if (rollingStop is { } stop)
+        {
+            rollingStop = null;
+            stop.Cancel();
+            if (outputWorker != null) _ = outputWorker.ContinueWith(_ => stop.Dispose(),TaskScheduler.Default);
+            outputWorker = null;
+            outputSession = null;
+            OutputPermission.IsChecked = false;
+        }
         grabFromHistory = null;
         if (ring != null) RollingChanged?.Invoke(null);
         ring?.Dispose();

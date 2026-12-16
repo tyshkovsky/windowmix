@@ -44,7 +44,10 @@ public partial class SamplerView
             object report;
             try
             {
-                if (Environment.GetCommandLineArgs().Contains("--check-chords") &&
+                if (Environment.GetCommandLineArgs().Contains("--check-output") &&
+                    Environment.GetCommandLineArgs().Contains("--no-audio-device"))
+                    report = await sampler.CheckOutput(folder,host);
+                else if (Environment.GetCommandLineArgs().Contains("--check-chords") &&
                     Environment.GetCommandLineArgs().Contains("--no-audio-device"))
                     report = await sampler.CheckChords(folder);
                 else if (Environment.GetCommandLineArgs().Contains("--check-notes") &&
@@ -206,10 +209,23 @@ public partial class SamplerView
         };
     }
 
+    // On a disposable desktop use the fixture thread's own active window.
+    // Avoid WPF Activate's foreground request for this isolated keyboard test.
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetActiveWindow(IntPtr handle);
+
+    private static void ActivateFixture(Window window)
+    {
+        var args = Environment.GetCommandLineArgs();
+        if (args.Contains("--isolated-sampler-test") && args.Contains("--no-audio-device"))
+            SetActiveWindow(new WindowInteropHelper(window).Handle);
+        else window.Activate();
+    }
+
     internal async Task CheckSamplerSpace(SamplerHost host, TextBox deckInput)
     {
         var owner = Window.GetWindow(this)!;
-        owner.Activate();
+        ActivateFixture(owner);
         await WaitForCondition(() => owner.IsActive);
         if (!deckInput.Focus() || PressSpace(deckInput) || output is not null)
             throw new InvalidOperationException("Sampler handled Space while a deck search field had focus.");
@@ -225,7 +241,8 @@ public partial class SamplerView
 
         host.PopOut();
         var floating = Window.GetWindow(this)!;
-        floating.Activate();
+        ActivateFixture(floating);
+        Focus();
         await WaitForCondition(() => floating.IsActive && IsKeyboardFocused);
         var left = floating.Left;
         var top = floating.Top;
@@ -234,7 +251,7 @@ public partial class SamplerView
         await WaitForCondition(() => floating.Left > left && floating.Top > top);
         await RequireSpaceToggle(floating);
         host.Dock();
-        owner.Activate();
+        ActivateFixture(owner);
         await WaitForCondition(() => owner.IsActive);
     }
 

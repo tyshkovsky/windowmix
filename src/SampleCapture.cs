@@ -4,7 +4,8 @@ public enum SampleCaptureSource
 {
     DeckA,
     DeckB,
-    Mix
+    Mix,
+    WindowsOutput
 }
 
 internal sealed class SampleCapture : IDisposable
@@ -35,8 +36,11 @@ internal sealed class SampleCapture : IDisposable
 
     private delegate void PacketReader(uint processId, WaitHandle stop, Action started, ProcessLoopback.PacketHandler packet);
 
-    private SampleCapture(uint[] processIds, PacketReader readPackets)
+    private readonly bool windowsOutput;
+
+    private SampleCapture(uint[] processIds, PacketReader readPackets,bool windowsOutput)
     {
+        this.windowsOutput = windowsOutput;
         nextFrame = new int[processIds.Length];
         readiness = new Task[processIds.Length];
         var workers = new Task[processIds.Length];
@@ -82,11 +86,14 @@ internal sealed class SampleCapture : IDisposable
     internal static Task<SampleCapture> StartSilentSelfTestAsync(CancellationToken cancellationToken) =>
         StartCaptureAsync([0], ReadSelfTestPackets, cancellationToken);
 
+    internal static Task<SampleCapture> StartOutputAsync(OutputSession session, CancellationToken token) =>
+        StartCaptureAsync([0],session.Read,token,true);
+
     private static async Task<SampleCapture> StartCaptureAsync(uint[] processIds, PacketReader readPackets,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool windowsOutput = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var capture = new SampleCapture(processIds, readPackets);
+        var capture = new SampleCapture(processIds, readPackets,windowsOutput);
         using var cancel = cancellationToken.Register(capture.Dispose);
         try
         {
@@ -110,7 +117,7 @@ internal sealed class SampleCapture : IDisposable
             await capture.workersFinished.ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (capture.failure is { } failure)
-                throw new InvalidOperationException("Windows could not start deck-only audio recording: " +
+                throw new InvalidOperationException((windowsOutput ? "Windows Output unavailable. " : "Windows could not start deck-only audio recording: ") +
                     failure.GetBaseException().Message, failure);
             throw;
         }
@@ -282,10 +289,11 @@ internal sealed class SampleCapture : IDisposable
     {
         await workersFinished.ConfigureAwait(false);
         if (failure != null)
-            throw new InvalidOperationException("Deck recording stopped: " + failure.GetBaseException().Message, failure);
+            throw new InvalidOperationException((windowsOutput ? "Windows Output stopped. " : "Deck recording stopped: ") + failure.GetBaseException().Message, failure);
         var frames = (int)(ElapsedSeconds * FramesPerSecond);
         if (!hasAudio || frames == 0)
-            throw new InvalidOperationException("No audible deck audio was recorded. Start playback and bring up the deck before recording.");
+            throw new InvalidOperationException(windowsOutput ? "No signal on this playback device. Check the output route. ASIO may bypass it." :
+                "No audible deck audio was recorded. Start playback and bring up the deck before recording.");
 
         var audio = new byte[frames * ProcessLoopback.BlockAlign];
         for (var i = 0; i < blocks.Length && i * FramesPerBlock < frames; i++)

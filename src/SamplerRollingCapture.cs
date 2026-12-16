@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace WindowMix;
 
-// Only the selected local players push PCM. The ring never opens a device or process.
+// The armed source pushes PCM. The ring never opens a device or process.
 internal sealed class SamplerRollingCapture : IDisposable
 {
     internal const int MaximumSeconds = 30;
@@ -22,12 +22,13 @@ internal sealed class SamplerRollingCapture : IDisposable
         this.source = source;
         this.clock = clock;
         startedAt = clock();
-        if (source is SampleCaptureSource.DeckA or SampleCaptureSource.Mix) deckA = new();
+        if (source is SampleCaptureSource.DeckA or SampleCaptureSource.Mix or SampleCaptureSource.WindowsOutput) deckA = new();
         if (source is SampleCaptureSource.DeckB or SampleCaptureSource.Mix) deckB = new();
         if (deckA == null && deckB == null) throw new ArgumentOutOfRangeException(nameof(source));
     }
 
     internal long ElapsedFrames => Math.Max(0, (long)Math.Round((clock() - startedAt) * SampleRate));
+    internal long FrameAt(double time) => (long)Math.Round((time-startedAt)*SampleRate);
     internal int Seconds => (int)Math.Min(MaximumSeconds, ElapsedFrames / SampleRate);
 
     internal void Push(bool right, ReadOnlySpan<short> pcm, long firstFrame, float gain = 1)
@@ -73,7 +74,7 @@ internal sealed class SamplerRollingCapture : IDisposable
             var end = ElapsedFrames;
             var start = Math.Max(0, end - Capacity);
             if (start >= end)
-                throw new InvalidOperationException("There is no recent deck audio yet.");
+                throw new InvalidOperationException("There is no recent audio yet.");
             var frameCount = (int)(end - start);
             var pcm = new byte[frameCount * ProcessLoopback.BlockAlign];
             var samples = MemoryMarshal.Cast<byte, short>(pcm.AsSpan());
@@ -92,7 +93,9 @@ internal sealed class SamplerRollingCapture : IDisposable
                 }
             }
             if (!hasAudio)
-                throw new InvalidOperationException("No audible deck audio was buffered in the last 30 seconds. Start playback and bring up the deck.");
+                throw new InvalidOperationException(source == SampleCaptureSource.WindowsOutput ?
+                    "No signal on this playback device in the buffer. ASIO may bypass it." :
+                    "No audible deck audio was buffered in the last 30 seconds. Start playback and bring up the deck.");
             return new SampleWave(pcm, SampleRate, Channels);
         }
     }

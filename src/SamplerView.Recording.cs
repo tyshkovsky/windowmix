@@ -30,6 +30,7 @@ public partial class SamplerView
         LoopToggle.IsEnabled = sample != null && !active && !grabbing && !finishing;
         FromHereButton.IsEnabled = LoopToggle.IsEnabled && cueFrame.HasValue;
         TakeHistory.IsEnabled = CanBrowseHistory;
+        RefreshOutputControls();
     }
 
     private async void ContinueRecording(object sender, RoutedEventArgs e) => await BeginRecording(append: true);
@@ -46,6 +47,11 @@ public partial class SamplerView
         recording = null;
         recordTimer.Stop();
         current.Dispose();
+        if (IsWindowsOutput)
+        {
+            outputSession = null;
+            OutputPermission.IsChecked = false;
+        }
         RestoreCanceledRecording();
         UpdateButtons();
     }
@@ -73,7 +79,7 @@ public partial class SamplerView
         var frame = Math.Clamp((int)Math.Round(normalized * take.FrameCount), bounds.StartFrame, bounds.EndFrame - 1);
         cueFrame = frame;
         SetPlaybackPosition(frame / (double)take.FrameCount);
-        FromHereButton.IsEnabled = true;
+        FromHereButton.IsEnabled = rollingStop == null;
         SamplerStatus.Text = $"Cue at {FormatTime(frame / (double)take.SampleRate, true)}. Play from here uses the cue. Space plays the selection.";
     }
 }

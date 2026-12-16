@@ -92,6 +92,7 @@ public partial class SamplerView : UserControl, IDisposable
     {
         if (closed || connecting is not null || recording is not null || finishing || grabbing || stemSplit is not null) return;
         if (append && !CanContinueRecording) return;
+        if (IsWindowsOutput && (!OutputAllowed || ring != null)) return;
         appendTarget = append ? sample : null;
         StopPreview();
         CancelRender();
@@ -101,11 +102,11 @@ public partial class SamplerView : UserControl, IDisposable
         RecordingTime.Text = "00:00";
         EmptyWaveform.Visibility = Visibility.Collapsed;
         Waveform.SetLivePeaks([], 0);
-        SamplerStatus.Text = "Connecting to deck audio…";
+        SamplerStatus.Text = IsWindowsOutput ? "Connecting to Windows Output…" : "Connecting to deck audio…";
         UpdateButtons();
         try
         {
-            var started = await startRecording(source, request.Token);
+            var started = IsWindowsOutput ? await BeginOutputRecording(request.Token) : await startRecording(source, request.Token);
             if (closed || request.IsCancellationRequested)
             {
                 started.Dispose();
@@ -128,6 +129,11 @@ public partial class SamplerView : UserControl, IDisposable
         finally
         {
             connecting = null;
+            if (IsWindowsOutput && recording == null)
+            {
+                outputSession = null;
+                OutputPermission.IsChecked = false;
+            }
             if (!closed) UpdateButtons();
         }
     }
@@ -135,6 +141,7 @@ public partial class SamplerView : UserControl, IDisposable
     private async Task RefreshRecording()
     {
         if (recording is not { } current) return;
+        UpdateOutputLevel();
         var elapsed = current.ElapsedSeconds;
         RecordingTime.Text = FormatTime(elapsed, false);
         var columns = (int)Math.Clamp(Waveform.ActualWidth, 100, 800);
@@ -187,6 +194,11 @@ public partial class SamplerView : UserControl, IDisposable
         finally
         {
             current.Dispose();
+            if (IsWindowsOutput)
+            {
+                outputSession = null;
+                OutputPermission.IsChecked = false;
+            }
             appendTarget = null;
             finishing = false;
             if (!closed) UpdateButtons();
@@ -201,7 +213,7 @@ public partial class SamplerView : UserControl, IDisposable
 
     private void DisplaySample(SampleWave take, SamplePeak[] peaks, SampleCaptureSource source)
     {
-        var label = source switch { SampleCaptureSource.DeckA => "Deck A", SampleCaptureSource.DeckB => "Deck B", _ => "Mix" };
+        var label = source switch { SampleCaptureSource.DeckA => "Deck A", SampleCaptureSource.DeckB => "Deck B", SampleCaptureSource.WindowsOutput => "Windows Output", _ => "Mix" };
         ResetCue();
         sample = take;
         takeSource = source;

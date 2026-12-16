@@ -22,6 +22,11 @@ public partial class SamplerView
     private async Task OpenNotes(SamplerStem? lane)
     {
         if (mapping || !CanBrowseLanes || sample is not { } take || lane == SamplerStem.Drums) return;
+        if (rollingStop != null)
+        {
+            SamplerStatus.Text = "Disarm Windows Output before opening Map Notes to keep previews out of the recording.";
+            return;
+        }
         mapping = true;
         try
         {
@@ -36,7 +41,7 @@ public partial class SamplerView
                 : await GetRender(take,range,speed,null);
             var data = await Task.Run(() => NoteMap.Analyze(audio));
             if (closed) return;
-            if (sample != take || !CanBrowseLanes || Selection(take) != range || Speed != speed ||
+            if (rollingStop != null || sample != take || !CanBrowseLanes || Selection(take) != range || Speed != speed ||
                 CurrentStemSet != group || revision != stemMixRevision || StemMixerActive != lane.HasValue)
             {
                 SamplerStatus.Text = "Selection changed. Map the new region again.";
