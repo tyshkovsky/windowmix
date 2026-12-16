@@ -96,8 +96,12 @@ public sealed partial class BrowserDeck : Border, IDisposable
     }
     public async Task Initialize(string profileRoot, bool testing, bool deferNavigation = false)
     {
-        Environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(profileRoot, name),
-            testing ? new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required") : null);
+        // Two hosts sharing WebView2 processes would both write gain to the same
+        // Windows audio sessions. Account windows reuse this environment in-process.
+        var options = testing ? new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required")
+            : new CoreWebView2EnvironmentOptions();
+        options.ExclusiveUserDataFolderAccess = true;
+        Environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(profileRoot, name), options);
         await Browser.EnsureCoreWebView2Async(Environment);
         Browser.CoreWebView2.Settings.IsStatusBarEnabled = false;
         Browser.CoreWebView2.Settings.AreDevToolsEnabled = false;
@@ -258,8 +262,12 @@ public sealed partial class BrowserDeck : Border, IDisposable
         </script></html>
         """);
     }
+    private bool disposed;
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
+        Ready = false;
         try { Browser.Dispose(); }
         finally { ReleaseLocalAudio(); }
     }

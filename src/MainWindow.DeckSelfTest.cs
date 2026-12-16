@@ -19,8 +19,18 @@ public partial class MainWindow
         object report;
         try
         {
+            var checkProfiles = SilentDeckTest && Environment.GetCommandLineArgs().Contains("--check-deck-profiles");
+            if (checkProfiles) await CheckAccountProfile();
             var searches = await CheckDeckSearch();
             await CheckLocalAudioDrops(folder);
+            if (checkProfiles)
+            {
+                var before = (a.NavigationGeneration, b.NavigationGeneration);
+                await CheckExclusiveDeckProfiles();
+                RequireDeckCheck(a.Ready && b.Ready && before == (a.NavigationGeneration, b.NavigationGeneration)
+                    && DeckTestNear(await ReadDeckAudioNumber(a, "currentTime"), .5)
+                    && DeckTestNear(await ReadDeckAudioNumber(b, "currentTime"), .5), "Contender disturbed the first mixer.");
+            }
             await CheckLocalJog();
             await CheckIntegratedDecks(folder);
             RequireDeckCheck(await a.ApplyDeckEqAsync(-4, 2, 1) &&
@@ -30,12 +40,60 @@ public partial class MainWindow
             var changes = await CheckIndependentDeckFaders();
             var layouts = await CheckDeckTempoLayouts();
             await CheckInvalidDeckDrop(folder);
-            report = new { passed = true, searches, localAudioFiles = 2, jogAndWaveform = true, libraryAndFold = true, syntheticJogLearn = true, independentEqSettings = true, unsupportedAndCorruptFiles = true, changes, layouts };
+            report = new { passed = true, checkProfiles, searches, localAudioFiles = 2, jogAndWaveform = true, libraryAndFold = true, syntheticJogLearn = true, independentEqSettings = true, unsupportedAndCorruptFiles = true, changes, layouts };
         }
         catch (Exception ex) { report = new { passed = false, error = ex.ToString() }; }
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"),
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         Close();
+    }
+
+    private async Task CheckAccountProfile()
+    {
+        var left = a.Browser.CoreWebView2;
+        var right = b.Browser.CoreWebView2;
+        RequireDeckCheck(left.BrowserProcessId != right.BrowserProcessId && TestAccountViews(), "Deck or account isolation failed.");
+        var window = new AccountsWindow(a.Environment!, left, right, accounts!, _ => {}, () => {})
+        {
+            Owner = this, ShowActivated = false, ShowInTaskbar = false, Opacity = 0
+        };
+        // Choose the empty custom form before Loaded, so no provider site opens.
+        window.SelectAccountPlatform("other");
+        try
+        {
+            window.Show();
+            await WaitForDeckCheck(() => Task.FromResult(window.AccountBrowserProcess == left.BrowserProcessId),
+                "Accounts failed to reuse the Deck A environment.");
+            window.SelectAccountPlatform("youtube");
+            RequireDeckCheck(window.AccountView == (false,true,false), "External sign-in instructions missing.");
+        }
+        finally { window.Close(); }
+        RequireDeckCheck(await AccountSessionSelfTest.RunAsync(left, right, _ => {}), "Synthetic account session failed.");
+    }
+
+    private static async Task CheckExclusiveDeckProfiles()
+    {
+        // Only the disposable deck fixture may spawn a second hidden app. It
+        // exits at initialization before account sync, playback or mixer startup.
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "WindowMix.exe"))
+        {
+            UseShellExecute = false,
+            WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+            ArgumentList = { "--deck-self-test", "--no-audio-device", "--probe-deck-profile" }
+        };
+        async Task<int> Probe()
+        {
+            using var probe = System.Diagnostics.Process.Start(start) ?? throw new IOException("Could not start profile check.");
+            await probe.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(90));
+            return probe.ExitCode;
+        }
+        var shared = await Probe();
+        RequireDeckCheck(ProfileStartupError(shared),
+            $"Second mixer should be denied access to live fixture profiles. Result 0x{shared:X8}.");
+        start.ArgumentList.Add("--independent-fixture");
+        var independent = await Probe();
+        RequireDeckCheck(independent == 0,
+            $"Independent fixture should still initialize. Result 0x{independent:X8}.");
     }
 
     private async Task<string[]> CheckDeckSearch()

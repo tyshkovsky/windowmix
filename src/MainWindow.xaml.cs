@@ -111,6 +111,10 @@ public partial class MainWindow : Window
         // Discover a newly opened session promptly without doing a COM scan for every beat.
         if (mixer.SessionCounts[deck] == 0) discoveryRequested = true;
     }
+    // WebView2 can return E_UNEXPECTED for contention, or ERROR_INVALID_STATE
+    // for incompatible environment options. Neither uniquely identifies a lock.
+    private static bool ProfileStartupError(int hr) =>
+        hr is unchecked((int)0x8000FFFF) or unchecked((int)0x8007139F);
     private bool SilentDeckTest => deckSelfTest && Environment.GetCommandLineArgs().Contains("--no-audio-device");
     private void ConnectAudio()
     {
@@ -128,15 +132,26 @@ public partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (Environment.GetCommandLineArgs().Contains("--midi-self-test")) { RunMidiSelfTest(); return; }
+        var initializingDecks = false;
+        var profileProbe = SilentDeckTest && Environment.GetCommandLineArgs().Contains("--probe-deck-profile");
         try
         {
             SelfTestTrace("Initializing browsers");
             var testing = FixtureMode;
             var root = testing ? Path.Combine(AppContext.BaseDirectory, "test-profiles") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "Profiles");
-            await Task.WhenAll(a.Initialize(root, testing,true), b.Initialize(root, testing,true));
+            if (profileProbe && Environment.GetCommandLineArgs().Contains("--independent-fixture"))
+                root = Path.Combine(root, "independent");
+            initializingDecks = true;
+            // Always acquire A first. Racing launches must not each claim half the pair.
+            var demo = testing && !profileProbe;
+            await a.Initialize(root, demo, true);
             if (closed) return;
-            SelfTestTrace("Browsers ready");
+            await b.Initialize(root, demo, true);
+            initializingDecks = false;
+            if (closed) return;
             if (SilentDeckTest) a.Browser.CoreWebView2.IsMuted = b.Browser.CoreWebView2.IsMuted = true;
+            if (profileProbe) { Application.Current.Shutdown(0); return; }
+            SelfTestTrace("Browsers ready");
             if (historySelfTest) { await CheckHistorySession(); return; }
             accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,testing ? "test-shared-accounts.json" : "shared-accounts.json"));
             string? accountsWarning = accounts.LoadWarning;
@@ -166,7 +181,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true; Status.Text = "Could not start: " + ex.Message + " · Check that Microsoft Edge WebView2 Runtime is installed, then restart.";
+            if (closed) return;
+            if (initializingDecks) { a.Dispose(); b.Dispose(); }
+            EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true;
+            Status.Text = initializingDecks && ProfileStartupError(ex.GetBaseException().HResult)
+                ? "Deck startup failed. If another WindowMix mixer is open, close it and retry. Otherwise check WebView2."
+                : "Could not start: " + ex.Message + " · Check that Microsoft Edge WebView2 Runtime is installed, then restart.";
+            if (profileProbe)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"probe-{Environment.ProcessId}.txt"), Status.Text);
+                Application.Current.Shutdown(ex.GetBaseException().HResult);
+                return;
+            }
             if (selfTest) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() })); Close(); }
             if (studioSelfTest || historySelfTest)
             {
