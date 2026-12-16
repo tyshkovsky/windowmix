@@ -13,6 +13,7 @@ internal sealed record MapNote(int Key, int Start, int End, int Velocity)
 // Times are integer milliseconds from the start of the rendered range.
 internal sealed record NoteMap(int Duration, byte[,] Energy, List<MapNote> Notes)
 {
+    internal List<MapNote> Chords { get; init; } = [];
     internal const int Low = 24, High = 96, Hop = 20;
     internal static NoteMap Analyze(SamplerRender audio)
     {
@@ -44,6 +45,7 @@ internal sealed record NoteMap(int Duration, byte[,] Energy, List<MapNote> Notes
         var hann = Enumerable.Range(0, window).Select(i => (float)(.5 - .5 * Math.Cos(2*Math.PI*i/(window-1)))).ToArray();
         double bin = rate / (4d * size);
         var bins = Enumerable.Range(Low, High-Low+1).Select(k => (int)Math.Round(MapNote.Hz(k)/bin)).ToArray();
+        var tracker = new ChordTracker(bin);
         var mag = new double[size / 2];
         int active = -1, start = 0;
         double level = 0;
@@ -71,6 +73,7 @@ internal sealed record NoteMap(int Duration, byte[,] Energy, List<MapNote> Notes
                 }
                 for (int row = 0; row < bins.Length; row++)
                     map.Energy[col,row] = (byte)Math.Clamp(240 + 80*Math.Log10(mag[bins[row]] + 1e-8),0,255);
+                tracker.Observe(col*Hop,mag,peak,rms);
                 if (rms > .004 && peak > .0002)
                     for (int i = bins[0]; i <= bins[^1]; i++)
                     {
@@ -91,7 +94,7 @@ internal sealed record NoteMap(int Duration, byte[,] Energy, List<MapNote> Notes
             }
             level = Math.Max(level,rms);
         }
-        return map;
+        return map with { Chords = tracker.Finish(duration) };
     }
 
     internal static byte[] Midi(IEnumerable<MapNote> chosen, int bpm)

@@ -11,7 +11,9 @@ namespace WindowMix;
 
 internal sealed class NoteMapWindow : Window
 {
-    private readonly NoteMap map;
+    private NoteMap map;
+    internal readonly ComboBox Mode = new() { Width = 134, Margin = new Thickness(4), VerticalContentAlignment = VerticalAlignment.Center };
+    internal IReadOnlyList<MapNote> VisibleNotes => map.Notes;
     private readonly SamplerRender audio;
     private readonly string folder;
     private readonly Canvas roll = new();
@@ -51,7 +53,7 @@ internal sealed class NoteMapWindow : Window
         var heading = new TextBlock { Text = $"Map Notes    /    {title}    ·    {map.Duration/1000d:0.000} s",
             FontSize = 21, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4) };
         Docked(heading,Dock.Top);
-        Docked(new TextBlock { Text = "Single-line suggestions   ·   Click a block to toggle it. Double-click empty space to add. Gold = selected for MIDI.",
+        Docked(new TextBlock { Text = "Click a block to toggle it. Double-click empty space to add. Gold = selected for MIDI.",
             Foreground = Brushes.LightSteelBlue, Margin = new Thickness(5,2,5,10) },Dock.Top);
         var actions = new WrapPanel();
         Docked(actions,Dock.Top);
@@ -62,6 +64,12 @@ internal sealed class NoteMapWindow : Window
             actions.Children.Add(b);
             return b;
         }
+        Mode.Items.Add("Single Notes");
+        Mode.Items.Add("Chords");
+        Mode.SelectedIndex = 0;
+        Mode.ToolTip = "Chords suggests overlapping notes for one instrument. Each mode keeps its own edits.";
+        System.Windows.Automation.AutomationProperties.SetName(Mode,"Detection mode");
+        actions.Children.Add(Mode);
         Tool("▶ Source", () => Play(audio));
         listen = Tool("▶ Selected", () => Play(Synthesize()));
         Tool("Stop", Stop);
@@ -145,6 +153,15 @@ internal sealed class NoteMapWindow : Window
                 Try(() => Add(NoteMap.High-(int)((p.Y-HeaderHeight)/Row),(int)(p.X/Scale)));
         };
         Loaded += (_,_) => scroll.ScrollToVerticalOffset(Y(map.Notes.FirstOrDefault()?.Key ?? 60)-scroll.ViewportHeight/2);
+        Mode.SelectionChanged += (_,_) =>
+        {
+            Stop();
+            selected.Clear();
+            map = Mode.SelectedIndex == 1 ? data with { Notes = data.Chords } : data;
+            Refresh();
+            var center = map.Notes.Take(6).Select(n => n.Key).DefaultIfEmpty(60).Average();
+            scroll.ScrollToVerticalOffset(Y((int)center)-scroll.ViewportHeight/2);
+        };
         Closed += (_,_) => Stop();
 
         Refresh();

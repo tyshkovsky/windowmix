@@ -44,7 +44,10 @@ public partial class SamplerView
             object report;
             try
             {
-                if (Environment.GetCommandLineArgs().Contains("--check-notes") &&
+                if (Environment.GetCommandLineArgs().Contains("--check-chords") &&
+                    Environment.GetCommandLineArgs().Contains("--no-audio-device"))
+                    report = await sampler.CheckChords(folder);
+                else if (Environment.GetCommandLineArgs().Contains("--check-notes") &&
                     Environment.GetCommandLineArgs().Contains("--no-audio-device"))
                     report = await sampler.CheckNotes(folder);
                 else if (Environment.GetCommandLineArgs().Contains("--check-rolling") &&
