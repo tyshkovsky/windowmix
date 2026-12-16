@@ -84,20 +84,18 @@ internal static class MixerAppearance
         {
             case MixerTheme.StudioRack:
                 Colors(
-                    ("Field", "#201C19"), ("FieldBorder", "#776952"), ("Border", "#776B5A"), ("PanelRim", "#766D5F"),
-                    ("ButtonEdge", "#94816A"), ("Text", "#F7EBD9"), ("Title", "#FFDFB1"), ("ButtonText", "#FFF0DA"), ("Subtle", "#D5C1A7"),
-                    ("TileText", "#DBC4A4"), ("Accent", "#FDC46A"), ("DeckA", "#FFD282"), ("DeckB", "#F8AF75"),
-                    ("DisplayText", "#FFD282"), ("Wave", "#191613"), ("MixerAccent", "#FFC85B"), ("Track", "#544533"), ("DeckTrack", "#9C8466"),
-                    ("Focus", "#FFC877"), ("Record", "#842D2B"), ("RecordBase", "#1C1611"), ("RecordGroove", "#594434"),
-                    ("RecordRim", "#A79071"), ("CassetteEdge", "#BEA780"), ("CassetteLens", "#241B14"), ("CassetteLabel", "#F0D8A5"));
-                Set("Window", Brushed("#33322F", "#151412", "#302D2A"));
-                Set("Panel", Brushed("#393632", "#25221F", "#2C2825"));
-                Set("DeckPanel", Brushed("#403D38", "#282522", "#302C27"));
-                Set("Player", Surface("#2C2926", "#151310"));
-                Set("Raised", Surface("#585149", "#302922", "#251F1A"));
-                Set("MixerPanel", Brushed("#484037", "#29221B", "#302720"));
-                Set("Display", Surface("#5C310C", "#321A0C", "#4D290D"));
-                Set("CassetteShell", Brushed("#857257", "#44382A", "#766040"));
+                    ("Window", "#141516"), ("Panel", "#222426"), ("DeckPanel", "#252729"),
+                    ("Player", "#18191A"), ("Raised", "#34373A"), ("MixerPanel", "#292B2D"),
+                    ("Field", "#17191B"), ("FieldBorder", "#55585B"), ("Border", "#424548"),
+                    ("PanelRim", "#00000000"), ("ButtonEdge", "#00000000"), ("Text", "#F2F1EE"),
+                    ("Title", "#F3C585"), ("ButtonText", "#F6F5F2"), ("Subtle", "#BCC0C3"),
+                    ("TileText", "#C2C5C6"), ("Accent", "#EDB361"), ("DeckA", "#ECB970"), ("DeckB", "#D7DADB"),
+                    ("Display", "#17191A"), ("DisplayText", "#F3C383"), ("Wave", "#151718"),
+                    ("MixerAccent", "#F0B75F"), ("Track", "#606568"), ("DeckTrack", "#767B7F"),
+                    ("Focus", "#FFD18D"), ("Record", "#843D42"), ("RecordBase", "#101112"),
+                    ("RecordGroove", "#303235"), ("RecordRim", "#797D80"),
+                    ("CassetteShell", "#434649"), ("CassetteEdge", "#898B8D"),
+                    ("CassetteLens", "#151617"), ("CassetteLabel", "#E2CEAC"));
                 break;
             case MixerTheme.PortableTape:
                 Colors(

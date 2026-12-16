@@ -30,7 +30,8 @@ public partial class MainWindow : Window
     private readonly bool eqSelfTest = Environment.GetCommandLineArgs().Contains("--eq-self-test");
     private readonly EditHistory history = new();
     private readonly bool historySelfTest = Environment.GetCommandLineArgs().Contains("--history-self-test");
-    private bool FixtureMode => historySelfTest || selfTest || deckSelfTest || appearanceSelfTest || appearancePreview || eqSelfTest;
+    private readonly bool studioSelfTest = Environment.GetCommandLineArgs().Contains("--studio-self-test");
+    private bool FixtureMode => studioSelfTest || historySelfTest || selfTest || deckSelfTest || appearanceSelfTest || appearancePreview || eqSelfTest;
     public MainWindow()
     {
         var layoutFolder = FixtureMode ? Path.Combine(AppContext.BaseDirectory, "test-profiles")
@@ -149,6 +150,7 @@ public partial class MainWindow : Window
             tempoTimer.Start();
             SelfTestTrace("Tempo initialized");
             if (layoutLoadError != null) Status.Text = layoutLoadError; if (selfTest) await Dispatcher.InvokeAsync(RunSelfTest, DispatcherPriority.Normal).Task.Unwrap();
+            if (studioSelfTest) { await CheckStudioRack(); return; }
             if (deckSelfTest) await RunDeckSelfTest();
             if (appearanceSelfTest) await RunAppearanceSelfTest();
             if (appearancePreview) await ShowAppearancePreview();
@@ -158,9 +160,9 @@ public partial class MainWindow : Window
         {
             EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true; Status.Text = "Could not start: " + ex.Message + " · Check that Microsoft Edge WebView2 Runtime is installed, then restart.";
             if (selfTest) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() })); Close(); }
-            if (historySelfTest)
+            if (studioSelfTest || historySelfTest)
             {
-                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "history-self-test.json"),
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, studioSelfTest ? "studio-self-test.json" : "history-self-test.json"),
                     JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
                 System.Windows.Application.Current.Shutdown(1);
             }
