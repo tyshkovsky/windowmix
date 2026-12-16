@@ -25,10 +25,16 @@ public partial class MainWindow
             var value = NowPlayingProbe.Parse(await deck.Browser.ExecuteScriptAsync(NowPlayingProbe.Script).WaitAsync(TimeSpan.FromSeconds(4)));
             if (!closed && generation == deck.NavigationGeneration)
             {
+                deck.Summary.ShowTrack(value.Title, value.Artist);
                 var updating = record.UpdateAsync(value);
                 if (waitForCover) await updating;
             }
         }
-        catch { if (!closed && generation == deck.NavigationGeneration) await record.UpdateAsync(NowPlayingSnapshot.Empty); }
+        catch
+        {
+            if (closed || generation != deck.NavigationGeneration) return;
+            deck.Summary.ShowTrack("", "");
+            await record.UpdateAsync(NowPlayingSnapshot.Empty);
+        }
     }
 }

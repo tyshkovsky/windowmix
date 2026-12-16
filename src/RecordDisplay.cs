@@ -8,8 +8,11 @@ using System.Windows.Shapes;
 
 namespace WindowMix;
 
-public sealed class RecordDisplay : Grid, IDisposable
+public sealed partial class RecordDisplay : Grid, IDisposable
 {
+    private readonly Ellipse label = new() { Width = 166, Height = 166 };
+    private readonly TextBlock imprint = new() { Text = "WINDOW / MIX", Foreground = Brushes.Black, FontWeight = FontWeights.Bold, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel labels = new() { Margin = new Thickness(2,8,2,2) };
     private readonly Image cover = new() { Width = 166, Height = 166, Stretch = Stretch.UniformToFill, Clip = new EllipseGeometry(new Point(83,83),83,83) };
     private readonly TextBlock title = new() { Text = "No track metadata", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxHeight = 42 };
     private readonly TextBlock artist = new() { Foreground = Brushes.LightSlateGray, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxHeight = 34 };
@@ -36,23 +39,35 @@ public sealed class RecordDisplay : Grid, IDisposable
     {
         RowDefinitions.Add(new RowDefinition()); RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var platter = new Grid { Width = 240, Height = 240, CacheMode = new BitmapCache(1.5) };
-        platter.Children.Add(new Ellipse { Fill = new SolidColorBrush(Color.FromRgb(10,12,17)), Stroke = Brushes.SlateGray, StrokeThickness = 2 });
+        var record = new Ellipse { StrokeThickness = 2 };
+        record.SetResourceReference(Shape.FillProperty, "Wm.RecordBase");
+        record.SetResourceReference(Shape.StrokeProperty, "Wm.RecordRim");
+        platter.Children.Add(record);
         foreach (var size in new[] { 228,218,206,194,182 })
-            platter.Children.Add(new Ellipse { Width = size, Height = size, Stroke = new SolidColorBrush(Color.FromRgb(44,49,60)), StrokeThickness = 1 });
-        platter.Children.Add(new Ellipse { Width = 166, Height = 166, Fill = (Brush)new BrushConverter().ConvertFromString(accent)! });
-        platter.Children.Add(new TextBlock { Text = "WINDOW / MIX", Foreground = Brushes.Black, FontWeight = FontWeights.Bold, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        {
+            var groove = new Ellipse { Width = size, Height = size, StrokeThickness = 1 };
+            groove.SetResourceReference(Shape.StrokeProperty, "Wm.RecordGroove");
+            platter.Children.Add(groove);
+        }
+        label.SetResourceReference(Shape.FillProperty, accent.Equals("#B2A2FF", StringComparison.OrdinalIgnoreCase) ? "Wm.DeckB" : "Wm.DeckA");
+        platter.Children.Add(label);
+        platter.Children.Add(imprint);
         platter.Children.Add(cover);
         platter.Children.Add(new Ellipse { Width = 16, Height = 16, Fill = new SolidColorBrush(Color.FromRgb(13,17,25)), Stroke = Brushes.LightGray, StrokeThickness = 2 });
         // The BPM badge stays upright while only the vinyl rotates.
         var spinningLayer = new Grid { RenderTransformOrigin = new Point(.5,.5), RenderTransform = rotation };
         spinningLayer.Children.Add(platter);
-        var face = new Grid { Width = 240, Height = 240 };
         face.Children.Add(spinningLayer);
         var badgeText = new StackPanel(); badgeText.Children.Add(tempo); badgeText.Children.Add(tempoSource);
-        tempoBadge = new Border { Child = badgeText, Background = new SolidColorBrush(Color.FromArgb(224,12,16,24)), CornerRadius = new CornerRadius(8), Padding = new Thickness(12,6,12,6), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        tempoBadge = new Border { Child = badgeText, CornerRadius = new CornerRadius(8), Padding = new Thickness(12,6,12,6), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        tempoBadge.SetResourceReference(Border.BackgroundProperty, "Wm.RecordDisplay");
+        tempo.SetResourceReference(TextBlock.ForegroundProperty, "Wm.RecordDisplayText");
+        title.SetResourceReference(TextBlock.ForegroundProperty, "Wm.Text");
+        artist.SetResourceReference(TextBlock.ForegroundProperty, "Wm.Subtle");
+        details.SetResourceReference(TextBlock.ForegroundProperty, "Wm.Subtle");
         face.Children.Add(tempoBadge);
         var view = new Viewbox { Child = face, Stretch = Stretch.Uniform, Margin = new Thickness(4) }; Children.Add(view);
-        var labels = new StackPanel { Margin = new Thickness(2,8,2,2) }; labels.Children.Add(title); labels.Children.Add(artist); labels.Children.Add(details);
+        labels.Children.Add(title); labels.Children.Add(artist); labels.Children.Add(details);
         SetRow(labels,1); Children.Add(labels);
         var animation = new DoubleAnimation(0,360,TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever };
         clock = (AnimationClock)animation.CreateClock(true); rotation.ApplyAnimationClock(RotateTransform.AngleProperty,clock); clock.Controller!.Pause();

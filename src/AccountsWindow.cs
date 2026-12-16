@@ -108,6 +108,7 @@ public sealed class AccountsWindow : Window
         "youtube" => YouTubeIndex, "deezer" => DeezerIndex, "other" => OtherIndex,
         _ => throw new ArgumentOutOfRangeException(nameof(platform))
     };
+    internal uint? AccountBrowserProcess => browserReady ? browser.CoreWebView2.BrowserProcessId : null;
     internal (bool Embedded, bool BrowserInstructions, bool Sharing) AccountView =>
         (embeddedSignIn.Visibility == Visibility.Visible, browserInstructions.Visibility == Visibility.Visible, sharing.Visibility == Visibility.Visible);
 

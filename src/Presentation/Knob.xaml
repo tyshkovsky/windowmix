@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:WindowMix">
+ <local:DialAngle x:Key="DialAngle"/>
+ <ControlTemplate x:Key="Knob" TargetType="Slider">
+  <Border x:Name="Surface" BorderThickness="1" CornerRadius="4" Background="Transparent" Cursor="SizeNS">
+   <Viewbox MaxHeight="76" MaxWidth="76">
+    <Grid Width="60" Height="60">
+     <Path Stroke="{DynamicResource Wm.DeckTrack}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+           Data="M 11,49 A 27,27 0 1 1 49,49"/>
+     <Path Stroke="{DynamicResource Wm.Subtle}" StrokeThickness="2" Data="M30,0 V6 M0,30 H6 M54,30 H60"/>
+     <Ellipse Margin="8" Fill="{DynamicResource Wm.Player}" Stroke="{DynamicResource Wm.Subtle}" StrokeThickness="2"/>
+     <Grid x:Name="Pointer" RenderTransformOrigin=".5,.5">
+      <Grid.RenderTransform>
+
+         <MultiBinding Converter="{StaticResource DialAngle}">
+          <Binding Path="Value" RelativeSource="{RelativeSource TemplatedParent}"/>
+          <Binding Path="Minimum" RelativeSource="{RelativeSource TemplatedParent}"/>
+          <Binding Path="Maximum" RelativeSource="{RelativeSource TemplatedParent}"/>
+         </MultiBinding>
+
+      </Grid.RenderTransform>
+      <Border Width="6" Height="15" CornerRadius="2" Background="{DynamicResource Wm.MixerAccent}" VerticalAlignment="Top" Margin="0,6,0,0"/>
+     </Grid>
+     <TextBlock x:Name="Percent" Visibility="Collapsed" FontSize="9" FontWeight="SemiBold"
+        Foreground="{DynamicResource Wm.Text}" HorizontalAlignment="Center" VerticalAlignment="Center"
+        Text="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, StringFormat={}{0:0%}}"/>
+    </Grid>
+   </Viewbox>
+  </Border>
+  <ControlTemplate.Triggers>
+   <Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="Percent" Property="Visibility" Value="Visible"/></Trigger>
+   <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Wm.Focus}"/></Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".42"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate>
+</ResourceDictionary>

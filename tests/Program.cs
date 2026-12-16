@@ -18,6 +18,7 @@ Console.WriteLine("PASS: equal power, linear, endpoints, mute, trim/master, and 
 MidiTests.Run();
 
 LayoutTests.Run();
+SampleWaveTests.Run();
 var oneStep = MixMath.Smooth(.8f, .4f, .9);
 var manySteps = .8f;
 for (var index = 0; index < 36; index++) manySteps = MixMath.Smooth(manySteps,.4f,.025);

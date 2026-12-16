@@ -1,4 +1,6 @@
-# Install WindowMix 0.1.0 beta
+# Install WindowMix
+
+For the **0.2.25 source preview**, follow the [build instructions](../README.md#build-from-source). The steps below apply only to the [older 0.1.0 Windows beta](https://github.com/tyshkovsky/windowmix/releases/tag/v0.1.0).
 
 ## Portable Windows app
 

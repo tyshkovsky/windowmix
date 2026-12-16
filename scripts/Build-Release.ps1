@@ -142,6 +142,7 @@ try {
         $packages = Join-Path $repo '.packages'
         $arguments = @('publish', $project, '--configuration', 'Release', '--runtime', 'win-x64',
             '--no-self-contained', '--output', $desktop, "-p:RestorePackagesPath=$packages", '-p:WindowMixDistribution=true',
+            "-p:IntermediateOutputPath=$(Join-Path $stage 'obj')/",
             "-p:WindowMixAppHostSourcePathFile=$appHostInfo",
             '-p:DebugType=none', '-p:DebugSymbols=false', '-p:PublishReferencesDocumentationFiles=false')
         if ($NoRestore) {
@@ -168,9 +169,9 @@ try {
         Copy-Item -LiteralPath (Join-Path $webViewPackage 'NOTICE.txt') -Destination (Join-Path $licenses 'WebView2-NOTICE.txt')
         Copy-Item -LiteralPath (Join-Path $repo 'LICENSE'), (Join-Path $repo 'THIRD-PARTY-NOTICES.md') -Destination $desktop
         $docs = (New-Item -ItemType Directory -Path (Join-Path $desktop 'docs')).FullName
-        Copy-Item -LiteralPath (Join-Path $repo 'docs/LICENSING-REVIEW.md'), (Join-Path $repo 'docs/REDISTRIBUTION-COMPLIANCE.md') -Destination $docs
+        Copy-Item -LiteralPath (Join-Path $repo 'docs/LICENSING-REVIEW.md'), (Join-Path $repo 'docs/REDISTRIBUTION-COMPLIANCE.md'), (Join-Path $repo 'docs/STEMS.md') -Destination $docs
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DISTRIBUTION-TERMS.txt') -Destination $desktop
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-WindowMix.ps1') -Destination $desktop
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-WindowMix.ps1'), (Join-Path $PSScriptRoot 'Set-Up-Stems.ps1') -Destination $desktop
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Windows-install.txt') -Destination (Join-Path $desktop 'INSTALL.txt')
         Copy-Item -LiteralPath $extensionStage -Destination (Join-Path $desktop 'TabCrossfader') -Recurse
         Export-ReleaseZip "WindowMix-$desktopVersion-win-x64.zip" $desktop

@@ -3,6 +3,7 @@
   <ItemGroup><Compile Remove="tempo/**/*.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../src/ArtworkDownload.cs" Link="ArtworkDownload.cs"/></ItemGroup>
   <ItemGroup><Compile Include="../src/LayoutFile.cs" Link="LayoutFile.cs"/></ItemGroup>
+  <ItemGroup><Compile Include="../src/SampleWave.cs" Link="SampleWave.cs"/><Compile Include="../src/WaveformSpectrum.cs" Link="WaveformSpectrum.cs"/></ItemGroup>
   <ItemGroup><Compile Include="../src/TransportState.cs" Link="TransportState.cs"/><Compile Include="../src/DeckAddress.cs" Link="DeckAddress.cs"/></ItemGroup>
   <ItemGroup><Compile Include="../src/MixMath.cs" Link="MixMath.cs"/><Compile Include="../src/MidiMapping.cs" Link="MidiMapping.cs"/></ItemGroup>
 <ItemGroup><Compile Include="../src/LayoutGeometry.cs" Link="LayoutGeometry.cs"/><Compile Include="../src/TempoMath.cs" Link="TempoMath.cs"/><Compile Include="../src/AccountSharingSettings.cs" Link="AccountSharingSettings.cs"/></ItemGroup></Project>

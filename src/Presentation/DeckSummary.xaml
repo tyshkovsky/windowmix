@@ -1,0 +1,20 @@
+<UserControl x:Class="WindowMix.DeckSummary" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Border BorderBrush="{DynamicResource Wm.Border}" Background="{DynamicResource Wm.DeckPanel}"
+         BorderThickness="1" CornerRadius="7" Padding="12,8">
+  <StackPanel VerticalAlignment="Center">
+   <TextBlock x:Name="Letter" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+   <TextBlock x:Name="Track" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Wm.Text}" FontSize="15" TextAlignment="Center" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Artist" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Wm.Subtle}" TextAlignment="Center"/>
+   <WrapPanel HorizontalAlignment="Center" Margin="0,8,0,0">
+    <TextBlock x:Name="Position" FontFamily="Consolas" FontSize="16" Foreground="{DynamicResource Wm.Text}"/>
+    <TextBlock x:Name="State" Margin="8,0,0,0"/>
+   </WrapPanel>
+   <WrapPanel HorizontalAlignment="Center">
+    <TextBlock x:Name="Tempo" FontWeight="SemiBold"/>
+    <TextBlock x:Name="Rate" Margin="8,0,0,0" Foreground="{DynamicResource Wm.Subtle}"/>
+   </WrapPanel>
+  </StackPanel>
+ </Border>
+</UserControl>

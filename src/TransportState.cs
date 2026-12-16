@@ -22,6 +22,10 @@ public sealed record TransportState
     public string TrackKey { get; init; } = "";
     public string MediaSessionKey { get; init; } = "";
     public bool IsAdaptiveMedia { get; init; }
+    public double? LoopStart { get; init; }
+    public double? LoopEnd { get; init; }
+    public int? LoopBars { get; init; }
+    public string LoopReason { get; init; } = "";
     [JsonIgnore] public string ScanTrackKey => (IsAdaptiveMedia || !Supported) && MediaSessionKey.Length > 0 ? MediaSessionKey : TrackKey;
     public static TransportState Parse(string json) => JsonSerializer.Deserialize<TransportState>(json,
         new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();

@@ -102,6 +102,30 @@ internal sealed class AudioMixerSessions : IDisposable
         return new([volumesA.Count, volumesB.Count], [volumesA.ToArray(), volumesB.ToArray()], diagnostics, error);
     }
 
+    internal StereoLevel? ReadLevel(int deck)
+    {
+        double left=0,right=0;
+        bool found=false;
+        foreach (var entry in entries)
+        {
+            if (entry.Deck!=deck) continue;
+            try
+            {
+                var levels=entry.Session.AudioMeterInformation?.PeakValues;
+                if (levels==null || levels.Count!=2) continue;
+                float l=levels[0],r=levels[1];
+                if (!float.IsFinite(l) || !float.IsFinite(r)) continue;
+                left+=l*l; right+=r*r;
+                found=true;
+            }
+            catch (Exception) { /* Session expired or does not expose per-channel peaks. */ }
+        }
+        // Session meters expose peaks, not RMS. Leave headroom for full-scale music.
+        // Match -3 dBFS peak to the local -14 dBFS RMS reference.
+        double scale=Math.Pow(10,-11/20d);
+        return found ? new(Math.Sqrt(left)*scale,Math.Sqrt(right)*scale) : null;
+    }
+
     private static void Release(List<Entry> sessionEntries, List<MMDevice> outputDevices)
     {
         foreach (var entry in sessionEntries) DisposeSafely(entry.Session);

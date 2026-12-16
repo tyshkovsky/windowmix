@@ -33,3 +33,7 @@ https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy
 https://privacy.microsoft.com/en-us/privacystatement
 
 The TabCrossfader folder has the Chrome/Edge extension and its own README.
+
+For optional local stem splitting, see docs/STEMS.md. Set-Up-Stems.ps1
+installs the separate CPU backend and model. Playback and sampling work
+with the regular Windows prerequisites above.

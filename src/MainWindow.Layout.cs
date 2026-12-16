@@ -21,6 +21,8 @@ public partial class MainWindow
     private void BuildLayout()
     {
         LayoutHost.Content = board;
+        a.AttachDropTarget(recordA);
+        b.AttachDropTarget(recordB);
         AddDeck(a, "A", 0); AddDeck(b, "B", 680); board.Add("record-a", "Deck A record", recordA, new(440,128,220,356),160,200); board.Add("record-b", "Deck B record", recordB, new(1120,128,220,356),160,200);
         board.Add("level-a", "Deck A level", a.Trim, new(0, 500, 320, 100));
         board.Add("mute-a", "Deck A mute", a.Muted, new(336, 500, 144, 100));
@@ -36,12 +38,15 @@ public partial class MainWindow
         board.Add("auto-fade", "Automatic transition", FadeButton, new(776, 692, 272, 64));
         board.Add("curve", "Fade curve: equal-power by default", Linear, new(1064, 692, 276, 64));
         BuildTempoControls();
-        if (!selfTest) LoadLayout();
+        LinkDeckEq(a);
+        LinkDeckEq(b);
+        if (!FixtureMode) LoadLayout();
         LayoutSelection.ItemsSource = board.Tiles;
         board.Changed += SyncInspector;
     }
     private void ShowTempoControls(object sender, RoutedEventArgs e)
     {
+        if (grooveActive) SetGroove(false);
         if (board.Tiles.FirstOrDefault(tile => tile.Id == "speed-a") is { } tile)
         {
             tile.BringIntoView();
@@ -53,7 +58,7 @@ public partial class MainWindow
         var key = id.ToLowerInvariant();
         board.Add(key+"-back", id+" back", deck.Back, new(x,0,56,56), 48);
         board.Add(key+"-reload", id+" reload", deck.ReloadButton, new(x+64,0,80,56), 64);
-        board.Add(key+"-address", id+" web link or song", deck.Address, new(x+152,0,420,56), 160);
+        board.Add(key+"-address", id+" Search · song or link", deck.Address, new(x+152,0,420,56), 160);
         board.Add(key+"-go", id+" navigate", deck.Go, new(x+580,0,80,56), 56);
         board.Add(key+"-music", id+" music shortcut", deck.Music, new(x,64,212,56), 120);
         board.Add(key+"-youtube", id+" video shortcut", deck.Youtube, new(x+224,64,212,56), 100);
@@ -71,10 +76,12 @@ public partial class MainWindow
     }
     private void SetLayoutEditing(bool editing)
     {
+        if (editing && grooveActive) SetGroove(false);
+        GrooveMenu.IsEnabled = GrooveButton.IsEnabled = !editing;
         // WebView2 owns a native window, so hide its pixels while positioning controls.
         // The same live browser instance and audio session are retained.
-        a.Browser.Visibility = b.Browser.Visibility = editing ? Visibility.Hidden : Visibility.Visible;
-        a.LayoutPlaceholder.Visibility = b.LayoutPlaceholder.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        a.UpdateBrowserVisibility(editing);
+        b.UpdateBrowserVisibility(editing);
         board.SetEditing(editing);
         LayoutInspector.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         LayoutFileButtons.Visibility = LayoutInspector.Visibility;

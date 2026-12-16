@@ -24,16 +24,29 @@ public partial class MainWindow : Window
     private AccountsWindow? accountsWindow;
     private AccountSession? accounts;
     private readonly bool selfTest = Environment.GetCommandLineArgs().Contains("--self-test");
+    private readonly bool deckSelfTest = Environment.GetCommandLineArgs().Contains("--deck-self-test");
+    private readonly bool appearanceSelfTest = Environment.GetCommandLineArgs().Contains("--appearance-self-test");
+    private readonly bool appearancePreview = Environment.GetCommandLineArgs().Contains("--appearance-preview");
+    private readonly bool eqSelfTest = Environment.GetCommandLineArgs().Contains("--eq-self-test");
+    private readonly EditHistory history = new();
+    private readonly bool historySelfTest = Environment.GetCommandLineArgs().Contains("--history-self-test");
+    private readonly bool studioSelfTest = Environment.GetCommandLineArgs().Contains("--studio-self-test");
+    private bool FixtureMode => studioSelfTest || historySelfTest || selfTest || deckSelfTest || appearanceSelfTest || appearancePreview || eqSelfTest;
     public MainWindow()
     {
-        var layoutFolder = selfTest ? Path.Combine(AppContext.BaseDirectory, "test-profiles")
+        var layoutFolder = FixtureMode ? Path.Combine(AppContext.BaseDirectory, "test-profiles")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix");
         layoutPath = Path.Combine(layoutFolder, "layout.json");
+        appearancePath = Path.Combine(layoutFolder, "appearance.json");
         InitializeComponent();
+        Title = $"WindowMix {typeof(MainWindow).Assembly.GetName().Version!.ToString(3)} - customizable mixer";
+        SetAppearance(MixerAppearance.Load(appearancePath), persist: false);
         BuildLayout();
-        LoadSoundSettings();
+        SetupControlViews(layoutFolder);
+        if (!FixtureMode) LoadSoundSettings();
+        if (SilentDeckTest) { ShowActivated = false; ShowInTaskbar = false; Opacity = 0; Left = Top = -30000; }
         UpdateFadeButton();
-        midi = new MidiController(Dispatcher, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "midi-mappings.json"));
+        midi = new MidiController(Dispatcher, Path.Combine(layoutFolder, "midi-mappings.json"));
         midi.ActionReceived += ApplyMidi;
         timer.Tick += (_, _) => Tick();
         foreach (var slider in new[] { Crossfader, Master, a.Trim, b.Trim })
@@ -47,9 +60,17 @@ public partial class MainWindow : Window
         b.NavigationChanged += () => { _ = recordB.UpdateAsync(NowPlayingSnapshot.Empty); };
         a.AudioStarted += () => RequestAudioConnection(0);
         b.AudioStarted += () => RequestAudioConnection(1);
+        a.BrowserProcessFailed += DisconnectRecentSampler;
+        b.BrowserProcessFailed += DisconnectRecentSampler;
         Crossfader.PreviewMouseDown += (_, _) => StopFade();
         Crossfader.PreviewKeyDown += (_, _) => StopFade();
+        AttachMixerHistory();
+        AttachHistoryUI();
+        InitializeGroove(layoutFolder);
     }
+    private void OpenLibrary(object sender, RoutedEventArgs e) =>
+        TrackLibraryWindow.Open(this, a, b, Path.GetDirectoryName(layoutPath)!);
+
     private void OpenMidi(object sender, RoutedEventArgs e)
     {
         if (midiWindow != null) { midiWindow.Activate(); return; }
@@ -92,11 +113,18 @@ public partial class MainWindow : Window
         // Discover a newly opened session promptly without doing a COM scan for every beat.
         if (mixer.SessionCounts[deck] == 0) discoveryRequested = true;
     }
+    // WebView2 can return E_UNEXPECTED for contention, or ERROR_INVALID_STATE
+    // for incompatible environment options. Neither uniquely identifies a lock.
+    private static bool ProfileStartupError(int hr) =>
+        hr is unchecked((int)0x8000FFFF) or unchecked((int)0x8007139F);
+    private bool SilentDeckTest => deckSelfTest && Environment.GetCommandLineArgs().Contains("--no-audio-device");
     private void ConnectAudio()
     {
         if (closed) return;
+        if (SilentDeckTest) return;
         mixer.Discover(a.Ready ? a.Environment : null, b.Ready ? b.Environment : null);
         UpdateTempoProcessIds();
+        ConnectRecentSampler();
         discovery.Restart();
     }
     private void SelfTestTrace(string stage)
@@ -106,16 +134,37 @@ public partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (Environment.GetCommandLineArgs().Contains("--midi-self-test")) { RunMidiSelfTest(); return; }
+        var initializingDecks = false;
+        var profileProbe = SilentDeckTest && Environment.GetCommandLineArgs().Contains("--probe-deck-profile");
         try
         {
             SelfTestTrace("Initializing browsers");
-            var root = selfTest ? Path.Combine(AppContext.BaseDirectory, "test-profiles") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "Profiles");
-            await Task.WhenAll(a.Initialize(root, selfTest,true), b.Initialize(root, selfTest,true));
+            var testing = FixtureMode;
+            var root = testing ? Path.Combine(AppContext.BaseDirectory, "test-profiles") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowMix", "Profiles");
+            if (profileProbe && Environment.GetCommandLineArgs().Contains("--independent-fixture"))
+                root = Path.Combine(root, "independent");
+            initializingDecks = true;
+            // Always acquire A first. Racing launches must not each claim half the pair.
+            var demo = testing && !profileProbe;
+            await a.Initialize(root, demo, true);
             if (closed) return;
+            await b.Initialize(root, demo, true);
+            initializingDecks = false;
+            if (closed) return;
+            if (SilentDeckTest) a.Browser.CoreWebView2.IsMuted = b.Browser.CoreWebView2.IsMuted = true;
+            if (profileProbe) { Application.Current.Shutdown(0); return; }
+            var grooveTest = SilentDeckTest && Environment.GetCommandLineArgs().Contains("--groove-test");
+            if (!FixtureMode || grooveTest) RestoreGroove();
+            if (grooveTest)
+            {
+                await RunGrooveTest(root);
+                return;
+            }
             SelfTestTrace("Browsers ready");
-            accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,selfTest ? "test-shared-accounts.json" : "shared-accounts.json"));
+            if (historySelfTest) { await CheckHistorySession(); return; }
+            accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,testing ? "test-shared-accounts.json" : "shared-accounts.json"));
             string? accountsWarning = accounts.LoadWarning;
-            if (!selfTest)
+            if (!testing)
             {
                 try { await accounts.SynchronizeEnabledAsync(a.Browser.CoreWebView2,b.Browser.CoreWebView2); }
                 catch { accountsWarning = "Shared session could not be refreshed. Open Accounts to apply it again."; }
@@ -129,15 +178,55 @@ public partial class MainWindow : Window
             timer.Start();
             StartArtwork();
             EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true;
-            Status.Text = accountsWarning ?? "Play a track, then open Beatmatch and click Check BPM. Use Accounts for platform sign-in options.";
+            if (!grooveActive || accountsWarning != null)
+                Status.Text = accountsWarning ?? "Play a track, then open Beatmatch and click Check BPM. Use Accounts for platform sign-in options.";
             tempoTimer.Start();
             SelfTestTrace("Tempo initialized");
-            if (layoutLoadError != null) Status.Text = layoutLoadError; if (selfTest) await Dispatcher.InvokeAsync(RunSelfTest, DispatcherPriority.Normal).Task.Unwrap();
+            if (layoutLoadError != null) Status.Text = layoutLoadError;
+            if (controlViews.Warning is { } warning) Status.Text = warning + " " + Status.Text;
+            if (selfTest) await Dispatcher.InvokeAsync(RunSelfTest, DispatcherPriority.Normal).Task.Unwrap();
+            if (studioSelfTest) { await CheckStudioRack(); return; }
+            if (deckSelfTest) await RunDeckSelfTest();
+            if (appearanceSelfTest) await RunAppearanceSelfTest();
+            if (appearancePreview) await ShowAppearancePreview();
+            if (eqSelfTest) await RunEqSelfTest();
         }
         catch (Exception ex)
         {
-            EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true; Status.Text = "Could not start: " + ex.Message + " · Check that Microsoft Edge WebView2 Runtime is installed, then restart.";
+            if (closed) return;
+            if (initializingDecks) { a.Dispose(); b.Dispose(); }
+            EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true;
+            Status.Text = initializingDecks && ProfileStartupError(ex.GetBaseException().HResult)
+                ? "Deck startup failed. If another WindowMix mixer is open, close it and retry. Otherwise check WebView2."
+                : "Could not start: " + ex.Message + " · Check that Microsoft Edge WebView2 Runtime is installed, then restart.";
+            if (profileProbe)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"probe-{Environment.ProcessId}.txt"), Status.Text);
+                Application.Current.Shutdown(ex.GetBaseException().HResult);
+                return;
+            }
             if (selfTest) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() })); Close(); }
+            if (studioSelfTest || historySelfTest)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, studioSelfTest ? "studio-self-test.json" : "history-self-test.json"),
+                    JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
+            if (deckSelfTest)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
+            if (appearanceSelfTest || appearancePreview)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "appearance-self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
+            if (eqSelfTest)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "eq-self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
         }
     }
     private void OpenAccounts(object sender, RoutedEventArgs e)
@@ -236,7 +325,7 @@ public partial class MainWindow : Window
         var mutedA = a.Muted.IsChecked == true;
         var mutedB = b.Muted.IsChecked == true;
         (currentA,currentB) = MixMath.Gains(Crossfader.Value, a.Trim.Value, b.Trim.Value, Master.Value, mutedA, mutedB, Linear.IsChecked == true);
-        mixer.SetTargets(currentA,currentB,mutedA,mutedB);
+        if (!SilentDeckTest) mixer.SetTargets(currentA,currentB,mutedA,mutedB);
     }
     private void UpdateDeck(BrowserDeck deck, int index, float gain)
     {
@@ -245,7 +334,7 @@ public partial class MainWindow : Window
         // Session volume supplies silence without closing Chromium's audio stream.
         deck.AudioStatus.Text = count > 0 ? $"Audio connected · output {gain:P0}" : "Waiting for audio · press play on a track";
     }
-    private void StopFade() { fade.Reset(); UpdateFadeButton(); }
+    private void StopFade() { FinishMixerAutoFade(); fade.Reset(); UpdateFadeButton(); }
     private void UpdateFadeButton() => FadeButton.Content = fade.IsRunning ? "Stop fade" : $"Auto fade - {fadeDurationSeconds}s";
     private void CutA(object sender, RoutedEventArgs e) { StopFade(); Crossfader.Value = 0; }
     private void CutB(object sender, RoutedEventArgs e) { StopFade(); Crossfader.Value = 1; }
@@ -261,7 +350,7 @@ public partial class MainWindow : Window
     }
     private void OnClosed(object? sender, EventArgs e)
     {
-        closed = true; timer.Stop(); artworkTimer.Stop(); tempoTimer.Stop(); tempoA.Dispose(); tempoB.Dispose(); recordA.Dispose(); recordB.Dispose(); accountsWindow?.Close(); soundSettingsWindow?.Close(); midiWindow?.Close(); midi.Dispose(); mixer.Dispose(); a.Dispose(); b.Dispose();
+        closed = true; timer.Stop(); artworkTimer.Stop(); tempoTimer.Stop(); tempoA.Dispose(); tempoB.Dispose(); recordA.Dispose(); recordB.Dispose(); accountsWindow?.Close(); soundSettingsWindow?.Close(); midiWindow?.Close(); samplerHost?.Dispose(); DisconnectRecentSampler(); midi.Dispose(); mixer.Dispose(); a.Dispose(); b.Dispose();
     }
     private async Task RunSelfTest()
     {
@@ -338,6 +427,14 @@ public partial class MainWindow : Window
         artworkOk &= recordA.IsSpinning;
         passed &= artworkOk;
 
+        bool? samplerOk = null;
+        if (Environment.GetCommandLineArgs().Contains("--check-sampler"))
+        {
+            SelfTestTrace("Testing deck and mix sampling");
+            samplerOk = await RunSamplerSelfTest();
+            passed &= samplerOk == true;
+        }
+
         SelfTestTrace("Testing account views and copy");
         var accountViewsOk = TestAccountViews();
         var accountOk = await AccountSessionSelfTest.RunAsync(a.Browser.CoreWebView2,b.Browser.CoreWebView2,SelfTestTrace).WaitAsync(TimeSpan.FromSeconds(20));
@@ -350,7 +447,7 @@ public partial class MainWindow : Window
         passed &= muteOk;
         var wheelCheck = await TestDeckWheel();
         passed &= wheelCheck.Passed;
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed, settingsOk, zoomOk, wheelCheck, crossfadeResponseMs, layoutOk, layoutSaveOk, layoutShareOk, artworkOk, accountViewsOk, accountOk, tempoCheck, muteOk, rows, browserA, browserB, diagnostics = mixer.Diagnostics, error = mixer.Error }, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed, settingsOk, zoomOk, wheelCheck, crossfadeResponseMs, layoutOk, layoutSaveOk, layoutShareOk, artworkOk, samplerOk, accountViewsOk, accountOk, tempoCheck, muteOk, rows, browserA, browserB, diagnostics = mixer.Diagnostics, error = mixer.Error }, new JsonSerializerOptions { WriteIndented = true }));
         Close();
     }
 }

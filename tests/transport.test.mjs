@@ -4,19 +4,38 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 
 const script = readFileSync(new URL("../src/deck-transport.js", import.meta.url), "utf8");
-const mediaElement = (values = {}) => ({
-  readyState: 4, paused: false, ended: false, seeking: false, playbackRate: 1,
-  preservesPitch: true, currentTime: 20, duration: 180, currentSrc: "https://example.test/track?secret=not-returned",
-  seekable: {length: 1, start: () => 0, end: () => 180}, ...values
-});
+const mediaElement = (values = {}) => {
+  const listeners = new Map();
+  return {
+    readyState: 4, paused: false, ended: false, seeking: false, playbackRate: 1,
+    preservesPitch: true, currentTime: 20, duration: 180, currentSrc: "https://example.test/track?secret=not-returned",
+    seekable: {length: 1, start: () => 0, end: () => 180},
+    addEventListener(name, callback) {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      listeners.get(name).add(callback);
+    },
+    removeEventListener(name, callback) { listeners.get(name)?.delete(callback); },
+    emit(name) { for (const callback of [...(listeners.get(name) || [])]) callback(); },
+    async play() { this.paused = this.ended = false; this.emit("play"); },
+    ...values
+  };
+};
 function page(elements = [], metadata = {title: "Track", artist: "Artist"}) {
-  let list = elements, advertisement = false;
+  let list = elements, advertisement = false, nextTimer = 1;
+  const timers = new Map();
   const context = vm.createContext({navigator: {mediaSession: {metadata}}, document: {
     querySelectorAll: () => list, querySelector: () => advertisement ? {} : null
-  }});
+  },
+  setTimeout(callback) { const id = nextTimer++; timers.set(id, callback); return id; },
+  clearTimeout(id) { timers.delete(id); }});
   return {
     run: command => vm.runInContext(script.replaceAll("/*WINDOWMIX_COMMAND*/{}", JSON.stringify(command || {op: "sample"})), context),
-    replace: elements => { list = elements; }, ad: value => { advertisement = value; }, metadata
+    replace: elements => { list = elements; }, ad: value => { advertisement = value; }, metadata,
+    tick() {
+      const current = [...timers.entries()];
+      for (const [id, callback] of current) if (timers.delete(id)) callback();
+    },
+    timers: () => timers.size
   };
 }
 
@@ -131,4 +150,108 @@ test("adaptive media exposes a stable BPM identity across stream replacements", 
   assert.equal(first.mediaSessionKey, second.mediaSessionKey);
   view.metadata.title = "The next song";
   assert.notEqual(view.run().mediaSessionKey, first.mediaSessionKey);
+});
+
+test("bar loop length uses source BPM and retains playback rate through the wrap", () => {
+  const element = mediaElement({playbackRate: 1.5, preservesPitch: false});
+  const view = page([element]);
+  const started = view.run({op: "loop-bars", bars: 32, bpm: 120});
+  assert.equal(started.ok, true);
+  assert.equal(started.loopStart, 20);
+  assert.equal(started.loopEnd, 84);
+  assert.equal(started.loopBars, 32);
+  assert.equal(view.timers(), 1);
+  element.currentTime = 84.01;
+  view.tick();
+  assert.equal(element.currentTime, 20);
+  assert.equal(element.playbackRate, 1.5);
+  assert.equal(element.preservesPitch, false);
+  assert.equal(view.run({op: "loop-clear"}).loopEnd, null);
+  assert.equal(view.timers(), 0);
+  element.currentTime = 84.01;
+  element.emit("timeupdate");
+  assert.equal(element.currentTime, 84.01);
+});
+
+test("manual IN and OUT select the marked range and loop back at OUT", () => {
+  const element = mediaElement();
+  const view = page([element]);
+  assert.equal(view.run({op: "loop-out"}).reason, "loop-no-in");
+  assert.equal(view.run({op: "loop-in"}).loopStart, 20);
+  assert.equal(view.run({op: "loop-out"}).reason, "loop-invalid-range");
+  element.currentTime = 23.5;
+  assert.equal(view.run({op: "loop-out"}).loopEnd, 23.5);
+  assert.equal(element.currentTime, 20);
+  view.tick();
+  element.paused = true;
+  element.emit("pause");
+  assert.equal(view.timers(), 0);
+  element.paused = false;
+  element.emit("play");
+  assert.equal(view.timers(), 1);
+  element.currentTime = 23.51;
+  element.emit("timeupdate");
+  assert.equal(element.currentTime, 20);
+});
+
+test("loop validates bar limits, expected track, and a single seekable range", () => {
+  const element = mediaElement({seekable: {length: 2, start: i => i ? 23 : 0, end: i => i ? 30 : 21}});
+  const view = page([element]);
+  assert.equal(view.run({op: "loop-bars", bars: 33, bpm: 120}).reason, "loop-invalid-bars");
+  assert.equal(view.run({op: "loop-bars", bars: 1, bpm: 120, expectedTrack: "different"}).reason, "loop-track-changed");
+  assert.equal(view.run({op: "loop-bars", bars: 2, bpm: 120}).reason, "outside-seekable-range");
+  assert.equal(view.run({op: "loop-bars", bars: 1, bpm: 300}).ok, true);
+});
+
+test("advertisements, replacement media, and external seeks clear active loops", () => {
+  const first = mediaElement(), view = page([first]);
+  view.run({op: "loop-bars", bars: 1, bpm: 120});
+  first.currentTime = 22;
+  view.ad(true);
+  view.tick();
+  assert.equal(first.currentTime, 22);
+  assert.equal(view.run().loopReason, "advertisement");
+  assert.equal(view.timers(), 0);
+  view.ad(false);
+  view.run({op: "loop-bars", bars: 2, bpm: 120});
+  first.currentTime = 40;
+  first.emit("seeking");
+  assert.equal(view.run().loopReason, "loop-seeked-outside");
+  view.run({op: "loop-bars", bars: 1, bpm: 120});
+  const next = mediaElement({currentTime: 42, currentSrc: "https://example.test/next"});
+  view.replace([next]);
+  view.tick();
+  assert.equal(first.currentTime, 40);
+  assert.equal(view.run().loopReason, "loop-track-changed");
+  assert.equal(view.timers(), 0);
+});
+
+test("an active loop ends when the player loses its section or rejects its seek", () => {
+  const element = mediaElement();
+  const view = page([element]);
+  view.run({op: "loop-bars", bars: 1, bpm: 120});
+  element.currentTime = 22.01;
+  element.seekable = {length: 1, start: () => 21, end: () => 180};
+  view.tick();
+  assert.equal(view.run().loopReason, "outside-seekable-range");
+  assert.equal(view.timers(), 0);
+  element.currentTime = 40;
+  view.run({op: "loop-bars", bars: 1, bpm: 120});
+  Object.defineProperty(element, "currentTime", {get: () => 42.01, set: () => {}});
+  view.tick();
+  assert.equal(view.run().loopReason, "seek-rejected");
+  assert.equal(view.timers(), 0);
+});
+
+test("loop ending at the last frame restarts the same player", () => {
+  const element = mediaElement({currentTime: 178});
+  const view = page([element]);
+  view.run({op: "loop-bars", bars: 1, bpm: 120});
+  element.currentTime = 180;
+  element.paused = element.ended = true;
+  element.emit("ended");
+  assert.equal(element.currentTime, 178);
+  assert.equal(element.ended, false);
+  assert.equal(view.run().loopEnd, 180);
+  assert.equal(view.timers(), 1);
 });

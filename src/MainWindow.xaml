@@ -1,10 +1,19 @@
 <Window x:Class="WindowMix.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="WindowMix - customizable mixer" Width="1440" Height="980" MinWidth="860" MinHeight="620" Background="#0C1018" Foreground="#E5EAF3" FontFamily="Segoe UI" Loaded="OnLoaded" Closed="OnClosed">
- <Grid Margin="16">
+ Title="WindowMix - customizable mixer" Icon="WindowMix.ico" Width="1440" Height="980" MinWidth="860" MinHeight="620" Background="{DynamicResource Wm.Window}" Foreground="{DynamicResource Wm.Text}" FontFamily="Segoe UI" Loaded="OnLoaded" Closed="OnClosed">
+ <Grid x:Name="Shell" Margin="16">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <DockPanel Margin="0,0,0,12">
-   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-    <Button Content="Beatmatch" Click="ShowTempoControls"/>
+  <Grid Margin="0,0,0,12">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+    <StackPanel x:Name="GrooveMaster" Visibility="Collapsed" Orientation="Horizontal" Margin="0,0,10,0">
+     <TextBlock Text="Master" VerticalAlignment="Center" Margin="0,0,5,0"/>
+    </StackPanel>
+    <Button x:Name="GrooveButton" IsEnabled="False" Content="In the Groove" Click="ToggleGroove" ToolTip="Switch between In the Groove and your editable mixer layout"/>
+    <Button x:Name="LibraryToolbarButton" Content="Library" Click="OpenLibrary" ToolTip="Manage local tracks and playlists for both decks" IsEnabled="{Binding IsEnabled, ElementName=AccountsButton}"/>
+    <Button x:Name="BeatmatchToolbarButton" Content="Beatmatch" Click="ShowTempoControls"/>
+    <Button x:Name="SamplerToolbarButton" Content="Sampler" Click="OpenSampler"/>
+    <Button x:Name="HistoryToolbarButton" Content="History" Click="OpenHistoryClick"
+            ToolTip="See edits and use Undo or Redo."/>
     <Button x:Name="AccountsButton" Content="Accounts" Click="OpenAccounts" IsEnabled="False"/>
     <StackPanel x:Name="LayoutFileButtons" Orientation="Horizontal" Visibility="Collapsed">
      <Button x:Name="SaveLayoutButton" Content="Save layout" Click="SaveLayoutClick"
@@ -12,17 +21,56 @@
      <Button Content="Export layout…" Click="ExportLayoutClick" ToolTip="Create a layout file you can share."/>
     </StackPanel>
     <Button x:Name="EditLayoutButton" Content="Edit layout" Click="ToggleLayout" IsEnabled="False"/>
-    <Menu Background="#293345" VerticalAlignment="Stretch">
+    <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
+     <TextBlock Text="Appearance" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Wm.Subtle}"/>
+     <ComboBox x:Name="AppearancePicker" Width="132" Height="32" VerticalAlignment="Center" SelectionChanged="AppearanceChanged"
+               AutomationProperties.Name="Appearance" Style="{StaticResource AppearancePickerStyle}">
+      <ComboBoxItem Content="Classic"/>
+      <ComboBoxItem Content="Studio Rack"/>
+      <ComboBoxItem Content="Portable Tape"/>
+      <ComboBoxItem Content="Modern Mixer"/>
+     </ComboBox>
+    </StackPanel>
+   </WrapPanel>
+   <StackPanel x:Name="BrandStack" Margin="0,0,12,0">
+    <TextBlock x:Name="BrandTitle" Text="WINDOW / MIX" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Wm.Title}"/>
+    <Menu x:Name="AppMenu" Background="Transparent" AutomationProperties.Name="WindowMix">
      <Menu.Resources>
       <Style TargetType="MenuItem">
        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"/>
+       <Style.Triggers>
+        <Trigger Property="Role" Value="TopLevelHeader">
+         <Setter Property="Foreground" Value="{DynamicResource Wm.ButtonText}"/>
+         <Setter Property="Background" Value="{DynamicResource Wm.Raised}"/>
+         <Setter Property="Padding" Value="7,4"/>
+        </Trigger>
+       </Style.Triggers>
       </Style>
      </Menu.Resources>
-     <MenuItem Header="_Settings" Foreground="#F1F4FA" Padding="13,8" AutomationProperties.Name="Settings">
-      <MenuItem x:Name="SoundMenuItem" Header="_Sound..." Click="OpenSoundSettings"/>
-      <MenuItem Header="_MIDI controllers..." Click="OpenMidi"/>
-      <MenuItem x:Name="AccountsMenuItem" Header="_Accounts..." Click="OpenAccounts" IsEnabled="False"/>
-      <MenuItem Header="Mix signed-in _tabs..." Click="OpenSignedInTabs"/>
+     <MenuItem Header="_File">
+      <MenuItem x:Name="LibraryMenu" Header="_Library" Click="OpenLibrary" IsEnabled="{Binding IsEnabled, ElementName=LibraryToolbarButton}"/>
+      <Separator/>
+      <MenuItem Header="_Save layout" Click="SaveLayoutClick"/>
+      <MenuItem Header="_Import layout…" Click="ImportLayoutClick"/>
+      <MenuItem Header="_Export layout…" Click="ExportLayoutClick"/>
+      <Separator/>
+      <MenuItem x:Name="SaveViews" Header="Save control _preset"/>
+      <MenuItem x:Name="RecallViews" Header="_Recall control preset"/>
+      <Separator/>
+      <MenuItem Header="E_xit" Click="ExitMixer"/>
+     </MenuItem>
+     <MenuItem Header="_Edit">
+      <MenuItem x:Name="UndoMenu" Header="_Undo" Command="ApplicationCommands.Undo"/>
+      <MenuItem x:Name="RedoMenu" Header="_Redo" Command="ApplicationCommands.Redo"/>
+      <MenuItem Header="_History" Click="OpenHistoryClick"/>
+      <Separator/>
+      <MenuItem x:Name="EditLayoutMenuItem" Header="_Edit layout" Click="ToggleLayout" IsEnabled="False"/>
+      <MenuItem Header="Reset _layout" Click="ResetLayout"/>
+     </MenuItem>
+     <MenuItem x:Name="ViewMenu" Header="_View">
+      <MenuItem x:Name="GrooveMenu" IsEnabled="False" Header="_In the Groove" IsCheckable="True" Click="ToggleGroove"/>
+      <MenuItem Header="_Beatmatch" Click="ShowTempoControls"/>
+      <MenuItem Header="_Sampler" Click="OpenSampler"/>
       <MenuItem Header="Deck page _zoom" SubmenuOpened="ShowPageZoom">
        <MenuItem x:Name="ZoomA" Header="Deck A">
         <MenuItem Header="Zoom out" Click="PageZoomClick" Tag="A-"/>
@@ -37,24 +85,27 @@
         <MenuItem Header="Standard (100%)" Click="PageZoomClick" Tag="BN"/>
        </MenuItem>
       </MenuItem>
+      <MenuItem x:Name="AppearanceMenu" Header="_Appearance"/>
       <Separator/>
-      <MenuItem Header="_Layout">
-       <MenuItem x:Name="EditLayoutMenuItem" Header="_Edit layout" Click="ToggleLayout" IsEnabled="False"/>
-       <MenuItem Header="_Save layout" Click="SaveLayoutClick"/>
-       <MenuItem Header="E_xport layout…" Click="ExportLayoutClick"/>
-       <MenuItem Header="_Import layout…" Click="ImportLayoutClick"/>
-       <MenuItem Header="_Reset layout" Click="ResetLayout"/>
-      </MenuItem>
+     </MenuItem>
+     <MenuItem Header="_Settings" AutomationProperties.Name="Settings">
+      <MenuItem x:Name="SoundMenuItem" Header="_Sound..." Click="OpenSoundSettings"/>
+      <MenuItem Header="_MIDI controllers..." Click="OpenMidi"/>
+      <MenuItem x:Name="AccountsMenuItem" Header="_Accounts..." Click="OpenAccounts" IsEnabled="False"/>
+      <MenuItem Header="Mix signed-in _tabs..." Click="OpenSignedInTabs"/>
       <Separator/>
+      <MenuItem x:Name="ResetViews" Header="_Reset control views"/>
+     </MenuItem>
+     <MenuItem Header="_Help">
+      <MenuItem x:Name="ControlHelp" Header="_Adjusting controls" Click="ShowControlHelp"/>
       <MenuItem Header="Support _development..." Click="OpenSupport"/>
      </MenuItem>
     </Menu>
    </StackPanel>
-   <StackPanel><TextBlock Text="WINDOW / MIX" FontSize="24" FontWeight="Bold"/><TextBlock Text="Your controls. Your layout." Foreground="#9BA8BF"/></StackPanel>
-  </DockPanel>
-  <Border x:Name="LayoutInspector" Grid.Row="1" Visibility="Collapsed" Background="#171D29" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+  </Grid>
+  <Border x:Name="LayoutInspector" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource Wm.Panel}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
    <StackPanel>
-    <TextBlock Text="Drag a control's header to move it or its green corner to resize it. Save and lock to return to mixing." Foreground="#B7C5D9" Margin="0,0,0,8"/>
+    <TextBlock Text="Drag a control's header to move it or its corner to resize it. Save and lock to return to mixing." Foreground="{DynamicResource Wm.Subtle}" Margin="0,0,0,8"/>
     <WrapPanel>
      <ComboBox x:Name="LayoutSelection" Width="170" DisplayMemberPath="Title" SelectionChanged="SelectLayoutControl" Margin="0,0,12,0"/>
      <TextBlock Text="X" VerticalAlignment="Center"/><TextBox x:Name="LayoutX" Width="62" Margin="5,0,10,0"/>
@@ -67,9 +118,16 @@
     </WrapPanel>
    </StackPanel>
   </Border>
-  <ScrollViewer x:Name="LayoutScroll" Grid.Row="2" Focusable="False" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
-   <ContentControl x:Name="LayoutHost" HorizontalAlignment="Left" VerticalAlignment="Top"/>
-  </ScrollViewer>
-  <TextBlock Grid.Row="3" x:Name="Status" Text="Starting browser decks..." Foreground="#9BA8BF" Margin="2,10,0,0" TextWrapping="Wrap"/>
+  <DockPanel x:Name="Workspace" Grid.Row="2" SizeChanged="ResizeSamplerDock">
+   <ContentControl x:Name="SamplerDock" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="Collapsed"
+                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+   <Grid>
+    <Grid x:Name="GrooveHost" Visibility="Collapsed"/>
+   <ScrollViewer x:Name="LayoutScroll" Focusable="False" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+    <ContentControl x:Name="LayoutHost" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+   </ScrollViewer>
+   </Grid>
+  </DockPanel>
+  <TextBlock Grid.Row="3" x:Name="Status" Text="Starting browser decks..." Foreground="{DynamicResource Wm.Subtle}" Margin="2,10,0,0" TextWrapping="Wrap"/>
  </Grid>
 </Window>

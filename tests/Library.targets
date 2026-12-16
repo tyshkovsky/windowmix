@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <StartupObject>WindowMix.LibraryFixture</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)LibraryFixture.csx" />
+  </ItemGroup>
+</Project>

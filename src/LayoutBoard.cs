@@ -76,19 +76,33 @@ public sealed class LayoutTile : Border
     {
         this.board = board; Id = id; Title = title; this.content = content;
         DefaultRectangle = Rectangle = dragStart = rectangle; MinimumWidth = minWidth; MinimumHeight = minHeight;
-        Background = new SolidColorBrush(Color.FromRgb(23, 29, 41)); BorderBrush = new SolidColorBrush(Color.FromRgb(44, 55, 74));
+        SetResourceReference(BackgroundProperty, TileSurface(id));
+        SetResourceReference(BorderBrushProperty, "Wm.Border");
         BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(8); Padding = new Thickness(7);
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(20) });
         root.RowDefinitions.Add(new RowDefinition());
         Child = root;
+        var rim = new Border
+        {
+            Margin = new Thickness(-5),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            IsHitTestVisible = false
+        };
+        rim.SetResourceReference(BorderBrushProperty, "Wm.PanelRim");
+        Grid.SetRowSpan(rim, 2);
+        root.Children.Add(rim);
         var heading = new Grid();
-        heading.Children.Add(new TextBlock { Text = title, FontSize = 10, Foreground = Brushes.LightSlateGray, TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false });
+        var label = new TextBlock { Text = title, FontSize = 10, TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "Wm.Subtle");
+        heading.Children.Add(label);
         move = Grip(Cursors.SizeAll, Brushes.Transparent); heading.Children.Add(move); root.Children.Add(heading);
         if (content is Button button) button.Padding = new Thickness(3, 0, 3, 0); if (content is TextBox addressBox) addressBox.Padding = new Thickness(3, 0, 3, 0); content.Margin = new Thickness(0); content.Width = double.NaN; content.Height = double.NaN;
         content.HorizontalAlignment = HorizontalAlignment.Stretch; content.VerticalAlignment = VerticalAlignment.Stretch;
         body = new Grid(); body.Children.Add(content); Grid.SetRow(body, 1); root.Children.Add(body);
-        resize = Grip(Cursors.SizeNWSE, new SolidColorBrush(Color.FromRgb(104, 220, 205)));
+        resize = Grip(Cursors.SizeNWSE, Brushes.Transparent);
+        resize.SetResourceReference(Control.BackgroundProperty, "Wm.Focus");
         resize.Width = 14; resize.Height = 14; resize.HorizontalAlignment = HorizontalAlignment.Right; resize.VerticalAlignment = VerticalAlignment.Bottom;
         Grid.SetRowSpan(resize, 2); root.Children.Add(resize);
         move.DragStarted += (_, _) => BeginDrag();
@@ -118,10 +132,22 @@ public sealed class LayoutTile : Border
         Highlight(editing && board.Selected == this);
         Panel.SetZIndex(this, Rectangle.Z);
     }
-    public void Highlight(bool selected) => BorderBrush = selected ? new SolidColorBrush(Color.FromRgb(104, 220, 205)) : new SolidColorBrush(Color.FromRgb(44, 55, 74));
+    public void Highlight(bool selected) => SetResourceReference(BorderBrushProperty, selected ? "Wm.Focus" : "Wm.Border");
+
+    private static string TileSurface(string id)
+    {
+        if (id is "crossfader" or "master" or "cut-a" or "cut-b" or "center" or "auto-fade" or "curve" or "level-a" or "level-b" or "mute-a" or "mute-b")
+            return "Wm.MixerPanel";
+        if (id.StartsWith("a-", StringComparison.Ordinal) || id.StartsWith("b-", StringComparison.Ordinal)
+            || id.EndsWith("-a", StringComparison.Ordinal) || id.EndsWith("-b", StringComparison.Ordinal))
+            return "Wm.DeckPanel";
+        return "Wm.Panel";
+    }
+
     private static Thumb Grip(Cursor cursor, Brush brush)
     {
-        var border = new FrameworkElementFactory(typeof(Border)); border.SetValue(Border.BackgroundProperty, brush);
-        return new Thumb { Cursor = cursor, Template = new ControlTemplate(typeof(Thumb)) { VisualTree = border }, Focusable = false };
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        return new Thumb { Cursor = cursor, Background = brush, Template = new ControlTemplate(typeof(Thumb)) { VisualTree = border }, Focusable = false };
     }
 }
