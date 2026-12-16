@@ -89,11 +89,17 @@ public partial class MainWindow
         board.Add("follow-"+id,"Automatic tempo sync "+name,deck.Follow,new(x+336,956,324,64));
         board.Add("tempo-status-"+id,"Tempo / playback "+name,deck.Info,new(x,1036,660,76),200,64);
         AddDeckLoopControls(deck, id, x);
-        deck.Speed.ValueChanged += (_,_) => { if (!deck.SettingSpeed) { deck.Follow.IsChecked = false; _ = ApplySpeed(deck); } };
+        deck.Speed.ValueChanged += (_, change) =>
+        {
+            if (deck.SettingSpeed) return;
+            deck.Follow.IsChecked = false;
+            RecordMixerTempo(deck, change.OldValue, change.NewValue, deck.Speed);
+            _ = ApplySpeed(deck);
+        };
         deck.Pitch.Click += (_,_) => _ = ApplySpeed(deck);
         deck.Speed.MouseDoubleClick += (_,_) => SetSpeed(deck,1);
         deck.Bpm.KeyDown += (_,e) => { if (e.Key == Key.Enter) { ApplyManualBpm(deck); e.Handled = true; } };
-        deck.Follow.Checked += async (_,_) => { other.Follow.IsChecked = false; await SyncTempo(deck,other); };
+        deck.Follow.Checked += async (_,_) => { other.Follow.IsChecked = false; await SyncTempo(deck,other,recordEdit: false); };
         deck.Browser.NavigationChanged += () => {
             ClearTempoTrack(deck);
             ++deck.RateRevision;
@@ -234,10 +240,12 @@ public partial class MainWindow
         deck.Record.SetTempo(deck.BaseBpm * deck.AppliedRate,$"{source}  |  {deck.AppliedRate:P0}",deck.AppliedRate,deck.Scan?.Progress);
         RefreshDeckFaderFeedback(deck);
     }
-    private void SetSpeed(TempoDeck deck, double rate)
+    private void SetSpeed(TempoDeck deck, double rate, object? gestureKey = null)
     {
+        var previous = deck.Speed.Value;
         deck.Follow.IsChecked = false;
         deck.SettingSpeed = true; deck.Speed.Value = Math.Clamp(rate,.5,2); deck.SettingSpeed = false;
+        RecordMixerTempo(deck, previous, deck.Speed.Value, gestureKey ?? deck.Speed);
         _ = ApplySpeed(deck);
     }
     private async Task ApplySpeed(TempoDeck deck)
@@ -344,7 +352,7 @@ public partial class MainWindow
         UpdateBpmBadge(deck);
         deck.Info.Text = $"Tapped {bpm:0.0} BPM at {deck.AppliedRate:P0} speed.";
     }
-    private async Task<bool> SyncTempo(TempoDeck follower, TempoDeck leader)
+    private async Task<bool> SyncTempo(TempoDeck follower, TempoDeck leader, bool recordEdit = true)
     {
         if (follower.BaseBpm is not { } target || leader.BaseBpm is not { } source)
         { follower.Info.Text = "Sync needs a BPM on both decks. Play steady music, tap, or enter it."; return false; }
@@ -352,7 +360,9 @@ public partial class MainWindow
         { follower.Info.Text = "Sync needs supported players at a confirmed speed in both decks."; return false; }
         var rate = TempoMath.MatchRate(target,source,leader.AppliedRate);
         if (rate == null) { follower.Info.Text = "Sync speed is outside 50-200%. Check half/double BPM."; return false; }
+        var previous = follower.Speed.Value;
         follower.SettingSpeed = true; follower.Speed.Value = rate.Value; follower.SettingSpeed = false;
+        if (recordEdit) RecordMixerTempo(follower, previous, follower.Speed.Value, follower.Speed);
         var revision = follower.RateRevision + 1;
         var leaderRevision = leader.RateRevision;
         var followerTrack = follower.Track; var leaderTrack = leader.Track;
@@ -368,7 +378,7 @@ public partial class MainWindow
         if (follower.Follow.IsChecked != true || follower.BaseBpm == null || leader.BaseBpm == null) return;
         var target = TempoMath.MatchRate(follower.BaseBpm.Value,leader.BaseBpm.Value,leader.AppliedRate);
         // Avoid chasing tiny detector fluctuations and repeatedly disrupting playback.
-        if (target.HasValue && Math.Abs(target.Value-follower.AppliedRate) > .003) await SyncTempo(follower,leader);
+        if (target.HasValue && Math.Abs(target.Value-follower.AppliedRate) > .003) await SyncTempo(follower,leader,recordEdit: false);
     }
     private static bool AgreesWithPrevious(TempoEstimate latest, TempoEstimate? previous) =>
         latest is { HasTempo: true, Confidence: >= .48, AnalyzedSeconds: >= 3 }

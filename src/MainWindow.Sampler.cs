@@ -16,7 +16,7 @@ public partial class MainWindow
         {
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WindowMix", "DraggedSamples");
-            var view = new SamplerView(StartSampleCapture, folder);
+            var view = new SamplerView(StartSampleCapture, folder) { History = history };
             view.SetHistorySource(source => Volatile.Read(ref recentDeckCapture)?.Snapshot(source)
                 ?? throw new InvalidOperationException("Wait for both browser decks to finish loading."));
             samplerHost = new SamplerHost(this, SamplerDock, view);

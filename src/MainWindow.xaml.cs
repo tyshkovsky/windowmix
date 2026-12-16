@@ -28,7 +28,9 @@ public partial class MainWindow : Window
     private readonly bool appearanceSelfTest = Environment.GetCommandLineArgs().Contains("--appearance-self-test");
     private readonly bool appearancePreview = Environment.GetCommandLineArgs().Contains("--appearance-preview");
     private readonly bool eqSelfTest = Environment.GetCommandLineArgs().Contains("--eq-self-test");
-    private bool FixtureMode => selfTest || deckSelfTest || appearanceSelfTest || appearancePreview || eqSelfTest;
+    private readonly EditHistory history = new();
+    private readonly bool historySelfTest = Environment.GetCommandLineArgs().Contains("--history-self-test");
+    private bool FixtureMode => historySelfTest || selfTest || deckSelfTest || appearanceSelfTest || appearancePreview || eqSelfTest;
     public MainWindow()
     {
         var layoutFolder = FixtureMode ? Path.Combine(AppContext.BaseDirectory, "test-profiles")
@@ -58,6 +60,8 @@ public partial class MainWindow : Window
         b.BrowserProcessFailed += DisconnectRecentSampler;
         Crossfader.PreviewMouseDown += (_, _) => StopFade();
         Crossfader.PreviewKeyDown += (_, _) => StopFade();
+        AttachMixerHistory();
+        AttachHistoryUI();
     }
     private void OpenMidi(object sender, RoutedEventArgs e)
     {
@@ -124,6 +128,7 @@ public partial class MainWindow : Window
             await Task.WhenAll(a.Initialize(root, testing,true), b.Initialize(root, testing,true));
             if (closed) return;
             SelfTestTrace("Browsers ready");
+            if (historySelfTest) { await CheckHistorySession(); return; }
             accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,testing ? "test-shared-accounts.json" : "shared-accounts.json"));
             string? accountsWarning = accounts.LoadWarning;
             if (!testing)
@@ -153,6 +158,12 @@ public partial class MainWindow : Window
         {
             EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true; Status.Text = "Could not start: " + ex.Message + " · Check that Microsoft Edge WebView2 Runtime is installed, then restart.";
             if (selfTest) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() })); Close(); }
+            if (historySelfTest)
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "history-self-test.json"),
+                    JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
+                System.Windows.Application.Current.Shutdown(1);
+            }
             if (deckSelfTest)
             {
                 File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"), JsonSerializer.Serialize(new { passed = false, error = ex.ToString() }));
@@ -275,7 +286,7 @@ public partial class MainWindow : Window
         // Session volume supplies silence without closing Chromium's audio stream.
         deck.AudioStatus.Text = count > 0 ? $"Audio connected · output {gain:P0}" : "Waiting for audio · press play on a track";
     }
-    private void StopFade() { fade.Reset(); UpdateFadeButton(); }
+    private void StopFade() { FinishMixerAutoFade(); fade.Reset(); UpdateFadeButton(); }
     private void UpdateFadeButton() => FadeButton.Content = fade.IsRunning ? "Stop fade" : $"Auto fade - {fadeDurationSeconds}s";
     private void CutA(object sender, RoutedEventArgs e) { StopFade(); Crossfader.Value = 0; }
     private void CutB(object sender, RoutedEventArgs e) { StopFade(); Crossfader.Value = 1; }

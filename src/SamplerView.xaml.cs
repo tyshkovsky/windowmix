@@ -235,7 +235,9 @@ public partial class SamplerView : UserControl, IDisposable
             start = Math.Min(start, end - 1);
         else
             end = Math.Max(end, start + 1);
+        var previous = shownRange;
         SetSelectionFrames(take, start, end);
+        RecordRangeEdit(take, previous);
     }
 
     private SampleRange Selection(SampleWave take) => take.GetRange(TrimStart.Value, TrimEnd.Value);
@@ -246,7 +248,9 @@ public partial class SamplerView : UserControl, IDisposable
         StopPreview();
         var firstFrame = Math.Clamp((int)Math.Round(start * take.FrameCount), 0, take.FrameCount - 1);
         var lastFrame = Math.Clamp((int)Math.Round(end * take.FrameCount), firstFrame + 1, take.FrameCount);
+        var previous = shownRange;
         SetSelectionFrames(take, firstFrame, lastFrame);
+        RecordRangeEdit(take, previous);
     }
 
     private void SetSelectionFrames(SampleWave take, int firstFrame, int lastFrame)
@@ -263,6 +267,7 @@ public partial class SamplerView : UserControl, IDisposable
 
     private void ShowSelection(SampleWave take)
     {
+        shownRange = Selection(take);
         StartTime.Text = FormatTime(TrimStart.Value, true);
         EndTime.Text = FormatTime(TrimEnd.Value, true);
         Waveform.SetSelection(TrimStart.Value / take.DurationSeconds, TrimEnd.Value / take.DurationSeconds, 1d / take.FrameCount);
@@ -287,6 +292,12 @@ public partial class SamplerView : UserControl, IDisposable
     private void LoopChanged(object sender, RoutedEventArgs e)
     {
         if (previewAudio is { } audio) audio.Loop = LoopToggle.IsChecked == true;
+        if (ShouldJournal)
+        {
+            var value = LoopToggle.IsChecked == true;
+            History!.Push(value ? "Enable sampler loop" : "Disable sampler loop",
+                () => LoopToggle.IsChecked = !value, () => LoopToggle.IsChecked = value);
+        }
     }
 
     private async void PlayFromHere(object sender, RoutedEventArgs e) => await PlayCue();
@@ -650,6 +661,7 @@ public partial class SamplerView : UserControl, IDisposable
         Waveform.SetSelectionEnabled(hasSelection);
         WaveformGestures.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
         UpdateStemControls();
+        History?.Notify();
     }
 
     public void Dispose()

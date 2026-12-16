@@ -7,6 +7,8 @@
    <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
     <Button x:Name="BeatmatchToolbarButton" Content="Beatmatch" Click="ShowTempoControls"/>
     <Button x:Name="SamplerToolbarButton" Content="Sampler" Click="OpenSampler"/>
+    <Button x:Name="HistoryToolbarButton" Content="History" Click="OpenHistoryClick"
+            ToolTip="See edits and use Undo or Redo."/>
     <Button x:Name="AccountsButton" Content="Accounts" Click="OpenAccounts" IsEnabled="False"/>
     <StackPanel x:Name="LayoutFileButtons" Orientation="Horizontal" Visibility="Collapsed">
      <Button x:Name="SaveLayoutButton" Content="Save layout" Click="SaveLayoutClick"

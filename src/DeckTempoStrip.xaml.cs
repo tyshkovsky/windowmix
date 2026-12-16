@@ -8,6 +8,9 @@ namespace WindowMix;
 
 internal partial class DeckTempoStrip : UserControl
 {
+    internal bool ResettingEq { get; private set; }
+    internal event Action<(double Low, double Mid, double High)>? EqResetPerformed;
+
     internal DeckTempoStrip(string deck, string color)
     {
         InitializeComponent();
@@ -26,7 +29,14 @@ internal partial class DeckTempoStrip : UserControl
         }
         EqReset.ToolTip = $"Reset all Deck {deck} EQ bands to 0 dB.";
         AutomationProperties.SetName(EqReset, $"Reset Deck {deck} EQ to 0 decibels");
-        EqReset.Click += (_, _) => EqLow.Value = EqMid.Value = EqHigh.Value = 0;
+        EqReset.Click += (_, _) =>
+        {
+            var before = (EqLow.Value, EqMid.Value, EqHigh.Value);
+            ResettingEq = true;
+            try { EqLow.Value = EqMid.Value = EqHigh.Value = 0; }
+            finally { ResettingEq = false; }
+            EqResetPerformed?.Invoke(before);
+        };
         SetEqAvailable(false);
     }
 

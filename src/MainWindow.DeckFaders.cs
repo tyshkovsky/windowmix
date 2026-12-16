@@ -15,7 +15,7 @@ public partial class MainWindow
         fader.ValueChanged += (_, e) =>
         {
             var rate = 1 + e.NewValue * (e.NewValue < 0 ? .5 : 1);
-            if (Math.Abs(deck.Speed.Value - rate) > 1e-8) SetSpeed(deck, rate);
+            if (Math.Abs(deck.Speed.Value - rate) > 1e-8) SetSpeed(deck, rate, fader);
         };
         deck.Speed.ValueChanged += (_, e) =>
         {

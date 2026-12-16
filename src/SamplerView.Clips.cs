@@ -40,8 +40,12 @@ public partial class SamplerView
         var indexText = set.SelectedClip > 0 ? $" · clip {set.SelectedClip}" : " · gap";
         ClipHelp.Text = $"{StemOrder[set.SelectedTrack]}{indexText}   Click to cue. Drag the strip to move audio.";
         SplitClipButton.IsEnabled = !renderingClip && set.SelectedClip != 0;
-        UndoClipButton.IsEnabled = !renderingClip && set.EditIndex > 0;
-        RedoClipButton.IsEnabled = !renderingClip && set.EditIndex < set.Edits.Count;
+        if (History is null)
+        {
+            UndoClipButton.IsEnabled = !renderingClip && set.EditIndex > 0;
+            RedoClipButton.IsEnabled = !renderingClip && set.EditIndex < set.Edits.Count;
+        }
+        else RefreshClipUndoButtons();
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -103,12 +107,14 @@ public partial class SamplerView
 
     private async void UndoClip(object sender, RoutedEventArgs e)
     {
+        if (History != null) { History.Undo(); return; }
         if (CanUndoActiveClip && CurrentStemSet is { } set)
             await ApplyClipChange(set, set.Edits[set.EditIndex - 1], -1);
     }
 
     private async void RedoClip(object sender, RoutedEventArgs e)
     {
+        if (History != null) { History.Redo(); return; }
         if (EditingClips && !renderingClip && CurrentStemSet is { } set && set.EditIndex < set.Edits.Count)
             await ApplyClipChange(set, set.Edits[set.EditIndex], 1);
     }
@@ -142,7 +148,12 @@ public partial class SamplerView
             track.Layout = layout;
             set.SelectedTrack = change.Track;
             set.SelectedClip = step < 0 ? change.BeforeId : change.AfterId;
-            if (step == 0)
+            if (History != null)
+            {
+                var label = (cutOnly ? "Split " : "Move ") + StemOrder[change.Track] + " clip";
+                History.Push(label, () => RestoreClipEdit(set, change, false), () => RestoreClipEdit(set, change, true));
+            }
+            else if (step == 0)
             {
                 set.Edits.RemoveRange(set.EditIndex, set.Edits.Count - set.EditIndex);
                 set.Edits.Add(change);
@@ -166,6 +177,7 @@ public partial class SamplerView
             {
                 if (background) IsEnabled = true;
                 RefreshClipTools(set);
+                History?.Notify();
                 Focus();
             }
         }

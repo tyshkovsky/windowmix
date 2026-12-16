@@ -76,7 +76,7 @@ public partial class SamplerView
         var raw = LaneFor(take);
         if (raw.Groups.FirstOrDefault(group => group.OriginalRange == range) is { } existing)
         {
-            ShowGroup(existing);
+            CommitSession("Open existing split", () => ShowGroup(existing));
             SetStemStatus("Opened the existing split for this range.");
             return;
         }
@@ -108,8 +108,7 @@ public partial class SamplerView
             var separated = await Task.Run(() => CollectStems(take, range, waves, request.Token), request.Token);
             if (closed || !ReferenceEquals(sample, take) || request.IsCancellationRequested) return;
 
-            CacheStemTake(take, separated);
-            SetStemMixerActive(true);
+            CompleteStemSplit(take, separated);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -142,6 +141,15 @@ public partial class SamplerView
         return new StemTakeSet(range, stems);
     }
 
+    private void CompleteStemSplit(SampleWave take, StemTakeSet separated)
+    {
+        CommitSession("Split into stems", () =>
+        {
+            CacheStemTake(take, separated);
+            SetStemMixerActive(true);
+        });
+    }
+
     private void CacheStemTake(SampleWave take, StemTakeSet set)
     {
         if (!CanPinSplit(take, set.OriginalRange))
@@ -162,8 +170,12 @@ public partial class SamplerView
         SetStemMixerActive(true);
     }
 
-    private void ToggleStemMix(object sender, RoutedEventArgs e) => SetStemMixerActive(!StemMixerActive);
-    private void UnmuteAllStems(object sender, RoutedEventArgs e) => RestoreStemLanes();
+    private void ToggleStemMix(object sender, RoutedEventArgs e)
+    {
+        if (!CanBrowseLanes || !HasStemResults) return;
+        CommitSession(StemMixerActive ? "Listen to original" : "Show stem mix", () => SetStemMixerActive(!StemMixerActive));
+    }
+    private void UnmuteAllStems(object sender, RoutedEventArgs e) => TrackRouting("Unmute all stems", RestoreStemLanes);
 
     private void SetStemMixerActive(bool active)
     {

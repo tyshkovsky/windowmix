@@ -63,11 +63,23 @@ public partial class MainWindow
         var originalDuration = fadeDurationSeconds;
         var settings = new SoundSettingsWindow(Master, Linear, fadeDurationSeconds,
             MinFadeDuration, MaxFadeDuration, soundSettingsWarning) { Owner = this };
+        history.Watch(settings.OutputVolume);
+        history.Watch(settings.FadeDuration);
         settings.FadeDuration.ValueChanged += (_, change) =>
         {
-            fadeDurationSeconds = (int)change.NewValue;
+            var before = (int)change.OldValue;
+            var after = (int)change.NewValue;
+            fadeDurationSeconds = after;
             UpdateFadeButton();
+            history.Push("Auto fade duration", () => SetDuration(before), () => SetDuration(after), FadeButton);
         };
+        void SetDuration(int seconds)
+        {
+            fadeDurationSeconds = seconds;
+            if (soundSettingsWindow is { } current) current.FadeDuration.Value = seconds;
+            UpdateFadeButton();
+            if (soundSettingsWindow is null && !FixtureMode) SaveSoundSettings();
+        }
         settings.Closed += (_, _) =>
         {
             soundSettingsWindow = null;

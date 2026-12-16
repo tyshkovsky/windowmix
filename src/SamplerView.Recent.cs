@@ -71,12 +71,15 @@ public partial class SamplerView
 
     private void CommitCompletedTake(SampleWave take, SamplePeak[] peaks, SampleCaptureSource source, bool isGrab)
     {
-        RememberCurrentTake(take);
-        LoadSample(take, peaks, source);
-        undoIndex = 0;
-        showingGrab = isGrab;
-        if (isGrab) SampleName.Text += " recent";
-        RefreshHistoryPicker();
+        CommitSession(isGrab ? "Grab recent audio" : "Record new take", () =>
+        {
+            RememberCurrentTake(take);
+            LoadSample(take, peaks, source);
+            undoIndex = 0;
+            showingGrab = isGrab;
+            if (isGrab) SampleName.Text += " recent";
+            RefreshHistoryPicker();
+        });
     }
 
     private void RememberCurrentTake(SampleWave incoming)
@@ -106,7 +109,8 @@ public partial class SamplerView
     private bool RestoreHistoryTake(int index, bool undo = false)
     {
         if (!CanBrowseHistory || index < 0 || index >= takeHistory.Count) return false;
-        LoadLaneEdit(takeHistory[index], undo ? index + 1 : 0);
+        CommitSession(undo ? "Restore previous take" : "Choose recent take",
+            () => LoadLaneEdit(takeHistory[index], undo ? index + 1 : 0));
         return true;
     }
 

@@ -81,20 +81,23 @@ public partial class SamplerView
         if (!CanAppendTo(previous, combined.FrameCount - previous.FrameCount))
             throw new InvalidOperationException("Stem memory limit reached. Your original take and stems are unchanged.");
 
-        var old = LaneFor(previous);
-        var version = rawLanes.Values.Where(lane => lane.Number == old.Number).Max(lane => lane.Version) + 1;
-        var next = new RawLane(old.Number, version, combined) { SelectedGroup = old.SelectedGroup };
-        next.Groups.AddRange(old.Groups);
-        var name = SampleName.Text;
-        RememberCurrentTake(combined);
-        old.Superseded = true;
-        rawLanes.Add(combined, next);
-        LoadSample(combined, peaks, source);
-        SampleName.Text = name;
-        showingGrab = false;
-        undoIndex = 0;
-        SetSelectionFrames(combined, previous.FrameCount, combined.FrameCount);
-        RefreshHistoryPicker();
+        CommitSession("Continue recording", () =>
+        {
+            var old = LaneFor(previous);
+            var version = rawLanes.Values.Where(lane => lane.Number == old.Number).Max(lane => lane.Version) + 1;
+            var next = new RawLane(old.Number, version, combined) { SelectedGroup = old.SelectedGroup };
+            next.Groups.AddRange(old.Groups);
+            var name = SampleName.Text;
+            RememberCurrentTake(combined);
+            old.Superseded = true;
+            rawLanes.Add(combined, next);
+            LoadSample(combined, peaks, source);
+            SampleName.Text = name;
+            showingGrab = false;
+            undoIndex = 0;
+            SetSelectionFrames(combined, previous.FrameCount, combined.FrameCount);
+            RefreshHistoryPicker();
+        });
     }
 
     private void RefreshLanePicker()
@@ -129,12 +132,14 @@ public partial class SamplerView
     private void LanePicked(object sender, SelectionChangedEventArgs e)
     {
         if (syncingLanePicker || !CanBrowseLanes || LanePicker.SelectedItem is not LaneChoice choice) return;
-        if (!ReferenceEquals(sample, choice.Lane.Take))
+        var changingTake = !ReferenceEquals(sample, choice.Lane.Take);
+        if (changingTake && choice.Lane.Saved is null) return;
+        if (!changingTake && ReferenceEquals(choice.Group, StemMixerActive ? CurrentStemSet : null)) return;
+        CommitSession(choice.Group is null ? "Choose raw lane" : "Choose stem group", () =>
         {
-            if (choice.Lane.Saved is not { } saved) return;
-            LoadLaneEdit(saved, 0);
-        }
-        if (choice.Group is { } group) ShowGroup(group);
-        else SetStemMixerActive(false);
+            if (changingTake && choice.Lane.Saved is { } saved) LoadLaneEdit(saved, 0);
+            if (choice.Group is { } group) ShowGroup(group);
+            else SetStemMixerActive(false);
+        });
     }
 }

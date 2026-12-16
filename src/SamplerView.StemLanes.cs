@@ -32,7 +32,7 @@ public partial class SamplerView
         strip.Picked += (id, frame) => PickClip(stem, id, frame);
         strip.Moved += (id, start) => MoveClip(stem, id, start);
 
-        var waveform = new SampleWaveform { ClipToBounds = true };
+        var waveform = new SampleWaveform { ClipToBounds = true, History = History };
         AutomationProperties.SetName(waveform, $"{stem} stem waveform");
         Grid.SetColumn(waveform, 1);
         Grid.SetRow(waveform, 1);
@@ -66,13 +66,17 @@ public partial class SamplerView
         mute.Click += (_, _) =>
         {
             if (CurrentStemSet is { } set)
-                SetStemMuted(stem, !set.Items[Array.IndexOf(StemOrder, stem)].Muted);
+            {
+                var muted = !set.Items[Array.IndexOf(StemOrder, stem)].Muted;
+                TrackRouting((muted ? "Mute " : "Unmute ") + stem, () => SetStemMuted(stem, muted));
+            }
         };
         mute.Width = 69;
         actions.Children.Add(mute);
         var solo = StemButton("Solo", $"Solo {stem}");
         solo.ToolTip = "Audition only this stem. Turning Solo off restores your mute choices.";
-        solo.Click += (_, _) => SetStemSolo(stem, CurrentStemSet?.Solo != stem);
+        solo.Click += (_, _) => TrackRouting(CurrentStemSet?.Solo == stem ? "Clear solo" : $"Solo {stem}",
+            () => SetStemSolo(stem, CurrentStemSet?.Solo != stem));
         solo.Width = 65;
         actions.Children.Add(solo);
         var save = StemButton("Save WAV…", $"Save {stem} stem as WAV");
@@ -113,6 +117,7 @@ public partial class SamplerView
         };
         AutomationProperties.SetName(threshold, $"{stem} gate threshold in decibels");
         threshold.ToolTip = "Higher thresholds reduce more quiet bleed.";
+        History?.Watch(threshold);
         gateRow.Children.Add(threshold);
         gate.Checked += (_, _) => OnGateChange();
         gate.Unchecked += (_, _) => OnGateChange();
@@ -133,7 +138,13 @@ public partial class SamplerView
 
         void OnGateChange()
         {
-            if (!syncingStemRows) SetStemGate(stem, new StemGateSettings(gate.IsChecked == true, threshold.Value));
+            if (!syncingStemRows && CurrentStemSet is { } group)
+            {
+                var next = new StemGateSettings(gate.IsChecked == true, threshold.Value);
+                var toggle = group.Items[Array.IndexOf(StemOrder, stem)].Gate.Enabled != next.Enabled;
+                TrackRouting(toggle ? $"{stem} gate {(next.Enabled ? "on" : "off")}" : $"{stem} threshold",
+                    () => SetStemGate(stem, next), toggle ? null : threshold);
+            }
         }
     }
 

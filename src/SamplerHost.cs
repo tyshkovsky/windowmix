@@ -14,6 +14,9 @@ internal sealed class SamplerHost : IDisposable
     private readonly ContentControl dock;
     private readonly SamplerView view;
     private readonly CommandBinding undo;
+    private readonly HistoryCommandBindings? standaloneOwnerHistory;
+    private HistoryPresentation? standaloneHistory;
+    private HistoryCommandBindings? popOutHistory;
     private Window? popOut;
     private bool dockHasFocus;
     private bool preferPopOut;
@@ -26,6 +29,8 @@ internal sealed class SamplerHost : IDisposable
         this.view = view;
         view.HostToggleRequested += ToggleHost;
         undo = new CommandBinding(ApplicationCommands.Undo, UndoTake, CanUndoTake);
+        if (owner is not MainWindow && view.History is { } history)
+            standaloneOwnerHistory = new HistoryCommandBindings(owner, history);
         AttachKeys(owner);
         owner.AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(TrackDockClick), true);
         owner.AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(TrackDockFocus), true);
@@ -81,9 +86,9 @@ internal sealed class SamplerHost : IDisposable
             MinWidth = 365,
             MinHeight = 385,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            Content = view
+            ShowInTaskbar = false
         };
+        window.Content = PopOutContent(window);
         window.SetResourceReference(Window.BackgroundProperty, "Wm.Window");
         popOut = window;
         window.Closed += OnPopOutClosed;
@@ -94,12 +99,38 @@ internal sealed class SamplerHost : IDisposable
         view.Focus();
     }
 
+    private UIElement PopOutContent(Window window)
+    {
+        if (view.History is not { } history) return view;
+        popOutHistory = new HistoryCommandBindings(window, history);
+        var layout = new DockPanel();
+        var historyButton = new Button
+        {
+            Name = "SamplerHistoryButton",
+            Content = "History",
+            ToolTip = "See edits and use Undo or Redo.",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 7, 14, 0)
+        };
+        historyButton.Click += (_, _) =>
+        {
+            if (owner is MainWindow main) main.ShowHistoryFor(window);
+            else (standaloneHistory ??= new HistoryPresentation(history)).Show(window);
+        };
+        NameScope.SetNameScope(window, new NameScope());
+        window.RegisterName(historyButton.Name, historyButton);
+        DockPanel.SetDock(historyButton, System.Windows.Controls.Dock.Top);
+        layout.Children.Add(historyButton);
+        layout.Children.Add(view);
+        return layout;
+    }
+
     private void OnPopOutClosed(object? sender, EventArgs e)
     {
         if (sender is not Window window || !ReferenceEquals(popOut, window)) return;
         popOut = null;
         DetachFloatingKeys(window);
-        window.Content = null;
+        ClearFloatingContent(window);
     }
 
     private void ClosePopOut()
@@ -108,14 +139,14 @@ internal sealed class SamplerHost : IDisposable
         popOut = null;
         window.Closed -= OnPopOutClosed;
         DetachFloatingKeys(window);
-        window.Content = null;
+        ClearFloatingContent(window);
         window.Close();
     }
 
     private void AttachKeys(Window window)
     {
         window.PreviewKeyDown += PlayShortcut;
-        window.CommandBindings.Add(undo);
+        if (view.History is null) window.CommandBindings.Add(undo);
     }
 
     private void DetachKeys(Window window)
@@ -128,6 +159,14 @@ internal sealed class SamplerHost : IDisposable
     {
         window.RemoveHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(FocusOnPassiveClick));
         DetachKeys(window);
+        popOutHistory?.Dispose();
+        popOutHistory = null;
+    }
+
+    private void ClearFloatingContent(Window window)
+    {
+        if (window.Content is DockPanel layout) layout.Children.Remove(view);
+        window.Content = null;
     }
 
     private bool HasSamplerContext(Window window) => window.IsActive &&
@@ -209,6 +248,8 @@ internal sealed class SamplerHost : IDisposable
         owner.RemoveHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(TrackDockClick));
         owner.RemoveHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(TrackDockFocus));
         DetachKeys(owner);
+        standaloneOwnerHistory?.Dispose();
+        standaloneHistory?.Close();
         ClosePopOut();
         dock.Content = null;
         view.Dispose();

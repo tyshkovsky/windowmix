@@ -231,11 +231,13 @@ public sealed class SampleWaveform : FrameworkElement
         if (CompletePointerGesture(e.GetPosition(this))) e.Handled = true;
     }
 
+    internal EditHistory? History { get; set; }
     internal bool BeginPointerGesture(Point point, ModifierKeys modifiers)
     {
         if (!ContainsPoint(point)) return false;
         gesture = GetGesture(point.X, modifiers);
         if (gesture == Gesture.None) return false;
+        History?.BeginGesture(this);
         origin = point;
         dragRange = (start, end);
         hasMoved = hasSlid = false;
@@ -302,6 +304,7 @@ public sealed class SampleWaveform : FrameworkElement
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
+        History?.EndGesture(this);
         gesture = Gesture.None;
         hasMoved = false;
     }
@@ -392,6 +395,7 @@ public sealed class SampleWaveform : FrameworkElement
 
     private void EndGesture()
     {
+        History?.EndGesture(this);
         gesture = Gesture.None;
         hasMoved = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
