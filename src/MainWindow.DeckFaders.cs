@@ -29,6 +29,11 @@ public partial class MainWindow
     private void RefreshDeckFaderFeedback(TempoDeck deck)
     {
         var strip = deck.Browser.TempoStrip;
+        var state = deck.State;
+        if (state.Supported && state.Ok)
+            deck.Browser.Summary.ShowTransport(state.Playing ? true : state.Paused ? false : null,
+                state.ReportedTime, deck.BaseBpm * state.ReportedRate, state.ReportedRate);
+        else deck.Browser.Summary.ShowTransport(null, null, null, null);
         var rateChange = Math.Round(100 * (deck.AppliedRate - 1), 1);
         strip.RateReadout.Text = $"{rateChange:+0.#;-0.#;0}%";
         strip.RateReadout.ToolTip = deck.Info.Text;

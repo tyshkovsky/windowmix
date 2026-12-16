@@ -41,7 +41,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         SetAppearance(MixerAppearance.Load(appearancePath), persist: false);
         BuildLayout();
-        LoadSoundSettings();
+        if (!FixtureMode) LoadSoundSettings();
+        if (SilentDeckTest) { ShowActivated = false; ShowInTaskbar = false; Opacity = 0; Left = Top = -30000; }
         UpdateFadeButton();
         midi = new MidiController(Dispatcher, Path.Combine(layoutFolder, "midi-mappings.json"));
         midi.ActionReceived += ApplyMidi;
@@ -64,6 +65,9 @@ public partial class MainWindow : Window
         AttachMixerHistory();
         AttachHistoryUI();
     }
+    private void OpenLibrary(object sender, RoutedEventArgs e) =>
+        TrackLibraryWindow.Open(this, a, b, Path.GetDirectoryName(layoutPath)!);
+
     private void OpenMidi(object sender, RoutedEventArgs e)
     {
         if (midiWindow != null) { midiWindow.Activate(); return; }
@@ -106,9 +110,11 @@ public partial class MainWindow : Window
         // Discover a newly opened session promptly without doing a COM scan for every beat.
         if (mixer.SessionCounts[deck] == 0) discoveryRequested = true;
     }
+    private bool SilentDeckTest => deckSelfTest && Environment.GetCommandLineArgs().Contains("--no-audio-device");
     private void ConnectAudio()
     {
         if (closed) return;
+        if (SilentDeckTest) return;
         mixer.Discover(a.Ready ? a.Environment : null, b.Ready ? b.Environment : null);
         UpdateTempoProcessIds();
         ConnectRecentSampler();
@@ -129,6 +135,7 @@ public partial class MainWindow : Window
             await Task.WhenAll(a.Initialize(root, testing,true), b.Initialize(root, testing,true));
             if (closed) return;
             SelfTestTrace("Browsers ready");
+            if (SilentDeckTest) a.Browser.CoreWebView2.IsMuted = b.Browser.CoreWebView2.IsMuted = true;
             if (historySelfTest) { await CheckHistorySession(); return; }
             accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,testing ? "test-shared-accounts.json" : "shared-accounts.json"));
             string? accountsWarning = accounts.LoadWarning;
@@ -279,7 +286,7 @@ public partial class MainWindow : Window
         var mutedA = a.Muted.IsChecked == true;
         var mutedB = b.Muted.IsChecked == true;
         (currentA,currentB) = MixMath.Gains(Crossfader.Value, a.Trim.Value, b.Trim.Value, Master.Value, mutedA, mutedB, Linear.IsChecked == true);
-        mixer.SetTargets(currentA,currentB,mutedA,mutedB);
+        if (!SilentDeckTest) mixer.SetTargets(currentA,currentB,mutedA,mutedB);
     }
     private void UpdateDeck(BrowserDeck deck, int index, float gain)
     {

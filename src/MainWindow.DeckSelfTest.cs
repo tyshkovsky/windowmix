@@ -21,10 +21,16 @@ public partial class MainWindow
         {
             var searches = await CheckDeckSearch();
             await CheckLocalAudioDrops(folder);
+            await CheckLocalJog();
+            await CheckIntegratedDecks(folder);
+            RequireDeckCheck(await a.ApplyDeckEqAsync(-4, 2, 1) &&
+                await a.Browser.ExecuteScriptAsync("JSON.stringify(window.WindowMixDeckEq.getState().gains)==='[-4,2,1]'") == "true" &&
+                await b.Browser.ExecuteScriptAsync("JSON.stringify(window.WindowMixDeckEq.getState().gains)==='[0,0,0]'") == "true" &&
+                await a.ApplyDeckEqAsync(0, 0, 0), "Local EQ settings did not stay independent.");
             var changes = await CheckIndependentDeckFaders();
             var layouts = await CheckDeckTempoLayouts();
             await CheckInvalidDeckDrop(folder);
-            report = new { passed = true, searches, localAudioFiles = 2, unsupportedAndCorruptFiles = true, changes, layouts };
+            report = new { passed = true, searches, localAudioFiles = 2, jogAndWaveform = true, libraryAndFold = true, syntheticJogLearn = true, independentEqSettings = true, unsupportedAndCorruptFiles = true, changes, layouts };
         }
         catch (Exception ex) { report = new { passed = false, error = ex.ToString() }; }
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"),
@@ -115,6 +121,133 @@ public partial class MainWindow
             await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(deck, "currentTime"), .5),
                 "The local player did not seek.");
         }
+    }
+
+    private async Task CheckIntegratedDecks(string folder)
+    {
+        var catalog = new TrackLibrary(Path.Combine(Path.GetDirectoryName(layoutPath)!, "tracks.local.json"));
+        catalog.Add([Path.Combine(folder, "Deck A silence.wav"), Path.Combine(folder, "Deck B silêncio.wav")]);
+        LibraryToolbarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var library = OwnedWindows.OfType<TrackLibraryWindow>().Single();
+        var oldPage = a.Browser.Source;
+        library.Tracks.SelectedIndex = 1;
+        library.LoadA.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        library.Tracks.SelectedIndex = 0;
+        library.LoadA.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        library.Close();
+        await WaitForDeckCheck(async () => a.Browser.Source != oldPage && a.TempoStrip.EqLow.IsEnabled &&
+            DeckTestNear(await ReadDeckAudioNumber(a, "duration"), 2)
+            && a.LocalTransport.CanScratch && a.LocalAudioStatus.Contains("ready"), "Library reload failed.");
+        var ids = (a.NavigationGeneration, b.NavigationGeneration);
+        var pages = (a.Browser.CoreWebView2, b.Browser.CoreWebView2);
+        foreach (var (deck, other) in new[] { (a,b), (b,a) })
+        {
+            deck.ToggleBrowser.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleDeckLayout();
+            RequireDeckCheck(!deck.Browser.IsVisible && deck.Summary.IsVisible && other.Browser.IsVisible &&
+                new[] { deck.TempoStrip.EqLow, deck.TempoStrip.EqMid, deck.TempoStrip.EqHigh, deck.TempoStrip.Fader }
+                .All(s => s.IsVisible && s.IsEnabled && s.IsHitTestVisible && s.ActualHeight > 0),
+                "Independent fold or EQ/tempo access failed.");
+            SetLayoutEditing(true); SetLayoutEditing(false);
+            RequireDeckCheck(!deck.Browser.IsVisible && other.Browser.IsVisible, "Edit lost fold state.");
+            deck.ToggleBrowser.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        Crossfader.Value = 1;
+        RequireDeckCheck(currentA == 0 && currentB > 0, "Crossfade B");
+        Crossfader.Value = 0;
+        RequireDeckCheck(currentB == 0 && currentA > 0, "Crossfade A");
+        RequireDeckCheck(ids == (a.NavigationGeneration, b.NavigationGeneration) &&
+            pages == (a.Browser.CoreWebView2, b.Browser.CoreWebView2) && a.Ready && b.Ready &&
+            DeckTestNear(await ReadDeckAudioNumber(a, "duration"), 2) &&
+            DeckTestNear(await ReadDeckAudioNumber(b, "currentTime"), 1.5), "Load or fold lost source state.");
+    }
+
+    private async Task CheckLocalJog()
+    {
+        var left = a.LocalTransport;
+        var right = b.LocalTransport;
+        await WaitForDeckCheck(() => Task.FromResult(left.Peaks.Length > 0 && right.Peaks.Length > 0 &&
+            DeckTestNear(left.Position.Seconds, .5) && DeckTestNear(right.Position.Seconds, .5)),
+            "Waveforms and source times did not settle on both decks.");
+        RequireDeckCheck(!ReferenceEquals(left, right) && left.Grab(JogSource.Mouse), "Could not hold A.");
+        left.Turn(JogSource.Mouse, .25);
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(a, "currentTime"), .95) &&
+            DeckTestNear(recordA.Angle, 190), "Forward platter motion did not reach the player and record.");
+        left.Turn(JogSource.Mouse, -.125);
+        left.Release(JogSource.Mouse);
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(a, "currentTime"), .725) &&
+            DeckTestNear(recordA.Angle, 145), "Reverse motion or release lost the new position.");
+        RequireDeckCheck(!left.Position.Playing && DeckTestNear(right.Position.Seconds, .5), "Pause or B changed.");
+        right.Seek(1.5);
+        await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(b, "currentTime"), 1.5) &&
+            DeckTestNear(right.Position.Fraction, .5), "B waveform and player disagree.");
+
+        var model = new LocalDeckTransport();
+        model.Observe(0, .8, 2, true);
+        model.Grab(JogSource.Mouse);
+        model.Turn(JogSource.Mouse, -1);
+        model.Observe(0, 1, 2, true);
+        RequireDeckCheck(model.Position.Seconds == 0 && !model.Position.Playing && !model.Grab(JogSource.Midi),
+            "Stale sample or competing gesture overrode hold.");
+        model.Release(JogSource.Mouse);
+        RequireDeckCheck(model.Position.Playing && DeckTestNear(LocalDeckTransport.Revolutions(Math.PI-.1, -Math.PI+.1), .2/Math.Tau),
+            "Playing release or angle wrap failed.");
+        model.Grab(JogSource.Midi);
+        model.Turn(JogSource.Midi, 2);
+        model.Release(JogSource.Midi);
+        RequireDeckCheck(!model.Position.Playing && model.Position.Seconds == 2, "End release restarted playback.");
+
+        model.Observe(model.Revision, .8, 2, true);
+        var learn = new JogMidiLearn(model);
+        bool Send(int status, int number, int value) =>
+            learn.Process(MidiSignal.Parse("synthetic", status | number << 8 | value << 16)!, 180);
+        learn.Begin(JogMidiLearn.Control.Wheel);
+        RequireDeckCheck(Send(0xB0, 3, 1) && model.Position.Seconds == .8, "Wheel learn moved the deck.");
+        learn.Begin(JogMidiLearn.Control.Touch);
+        Send(0x90, 4, 127);
+        Send(0x80, 4, 64);
+        Send(0x90, 4, 127);
+        Send(0xB0, 3, 10);
+        RequireDeckCheck(model.Position.Held == JogSource.Midi && DeckTestNear(model.Position.Seconds, .9),
+            "Touch and relative encoder did not move held position.");
+        Send(0xB0, 3, 118);
+        Send(0x90, 4, 0);
+        RequireDeckCheck(model.Position.Playing && DeckTestNear(model.Position.Seconds, .8),
+            "Negative ticks or touch release failed.");
+        learn.Begin(JogMidiLearn.Control.Wheel, MidiValueMode.RelativeBinaryOffset, true);
+        Send(0xB0, 3, 65);
+        Send(0x90, 4, 127);
+        Send(0xB0, 3, 74);
+        learn.ResetInput();
+        RequireDeckCheck(model.Position.Playing && DeckTestNear(model.Position.Seconds, .7),
+            "Offset encoder, inversion or disconnect failed.");
+
+        // Non-silent samples stay in memory and never enter an audio output.
+        using var wav = new MemoryStream();
+        using (var writer = new NAudio.Wave.WaveFileWriter(new NAudio.Utils.IgnoreDisposeStream(wav), new NAudio.Wave.WaveFormat(48000, 16, 1)))
+            for (var i = 0; i < 48000; i++) writer.WriteSample(i < 24000 ? -.25f : .75f);
+        wav.Position = 0;
+        var (pcm, peaks) = DeckAnalysis.Read(wav, default);
+        var forward = Convert.FromBase64String(pcm.Grain(.45, .55, .025));
+        var reverse = Convert.FromBase64String(pcm.Grain(.55, .45, .025));
+        RequireDeckCheck(DeckTestNear(peaks[0], .25) && DeckTestNear(peaks[^1], .75) &&
+            BitConverter.ToInt16(forward, 400) < 0 && BitConverter.ToInt16(reverse, 400) > 0,
+            "PCM peaks or signed scratch samples are incorrect.");
+
+        // Render the production decoder and EQ route to memory, never a device.
+        await a.Browser.ExecuteScriptAsync($$"""
+            window.jogCheck = false;
+            (async () => {
+                const offline = new OfflineAudioContext(1,1200,48000);
+                scratchFragment(offline, '{{Convert.ToBase64String(reverse)}}', .5);
+                const result = await offline.startRendering();
+                const samples = result.getChannelData(0);
+                window.jogCheck = Math.abs(samples[200] - .375) < .001 &&
+                    Math.abs(samples[1000] + .125) < .001;
+            })(); void 0
+            """);
+        await WaitForDeckCheck(async () => await a.Browser.ExecuteScriptAsync("window.jogCheck") == "true",
+            "The offline scratch renderer did not preserve direction and gain.");
     }
 
     private async Task<object> CheckIndependentDeckFaders()

@@ -14,7 +14,8 @@ public partial class MainWindow
     {
         if (samplerHost is null)
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            var folder = FixtureMode ? Path.Combine(AppContext.BaseDirectory, "test-profiles", "dragged-samples") :
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WindowMix", "DraggedSamples");
             var view = new SamplerView(StartSampleCapture, folder) { History = history };
             view.SetHistorySource(source => Volatile.Read(ref recentDeckCapture)?.Snapshot(source)

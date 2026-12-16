@@ -112,6 +112,7 @@ public sealed partial class BrowserDeck
 
     private void ReleaseLocalAudio()
     {
+        StopJog();
         localAudio?.Dispose();
         localAudio = null;
     }
@@ -251,6 +252,11 @@ public sealed partial class BrowserDeck
             body{margin:0;padding:24px;background:#101622;color:#e5eaf3;font:16px 'Segoe UI',sans-serif}
             article{max-width:750px;margin:auto} h1{font-size:clamp(20px,5vw,36px);overflow-wrap:anywhere;margin:12px 0}
             small,p{color:#97a9c5} audio{display:block;width:100%;margin-top:16px}
+            @media (max-height:300px) {
+                body{padding:8px} small{display:none}
+                h1{margin:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+                audio,p{margin:6px 0}
+            }
             </style>
             <article><small>LOCAL AUDIO</small><h1>{{WebUtility.HtmlEncode(name)}}</h1>
             <audio controls controlslist="nodownload noplaybackrate" preload="metadata"></audio>
@@ -272,6 +278,38 @@ public sealed partial class BrowserDeck
                 document.title='WindowMix local audio error';
                 statusLine.textContent='Could not decode this audio. Try a standard WAV, MP3 or FLAC file.';
             });
+            let audition, fragment;
+            function scratchFragment(context, encoded, volume) {
+                const pcm = atob(encoded);
+                const buffer = context.createBuffer(1, pcm.length / 2, 48000);
+                const data = buffer.getChannelData(0);
+                for (let i=0;i<data.length;i++) {
+                    const sample = pcm.charCodeAt(2*i) | pcm.charCodeAt(2*i+1)<<8;
+                    data[i] = (sample<<16>>16) / 32768 * volume;
+                }
+                const source = context.createBufferSource();
+                source.buffer = buffer;
+                source.connect(window.WindowMixDeckEq.input(context));
+                source.start();
+                return source;
+            }
+            window.localTransport = command => {
+                if (!Number.isFinite(audio.duration)) return null;
+                if (command) {
+                    if (fragment) { fragment.stop(); fragment = null; }
+                    if (!command.play) audio.pause();
+                    audio.currentTime = command.time;
+                    if (command.play && audio.paused && command.time < audio.duration)
+                        audio.play().catch(()=>statusLine.textContent='Press play to resume');
+                    if (command.grain && !audio.muted && audio.volume > 0) {
+                        audition ??= window.WindowMixDeckEq.playbackContext();
+                        if (audition.state === 'suspended') void audition.resume();
+                        if (audition.state === 'running')
+                            fragment = scratchFragment(audition, command.grain, audio.volume);
+                    }
+                }
+                return [audio.currentTime, audio.duration, audio.paused ? 0 : 1];
+            };
             audio.src='/track';
             </script></html>
             """);

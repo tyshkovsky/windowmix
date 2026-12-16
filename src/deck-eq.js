@@ -75,10 +75,14 @@
             (location.href === 'about:blank' || location.protocol === 'data:');
     }
 
+    function playbackContext() {
+        return mediaContext ??= new AudioContext({ latencyHint: 'interactive' });
+    }
+
     async function connectMedia(media) {
         try {
             if (!isOwnedMedia(media)) return false;
-            const context = mediaContext ??= new AudioContext({ latencyHint: 'interactive' });
+            const context = playbackContext();
             // Until the user's gesture can run this context, keep the element's
             // existing direct route; attaching while suspended could mute it.
             if (context.state !== 'running') await context.resume();
@@ -103,6 +107,6 @@
     }
 
     Object.defineProperty(window, 'WindowMixDeckEq', {
-        value: Object.freeze({ input, connectMedia, setGains, getState })
+        value: Object.freeze({ input, connectMedia, setGains, getState, playbackContext })
     });
 })();

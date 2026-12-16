@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WindowMix</AssemblyName>
-    <Version>0.2.0-beta.13</Version>
+    <Version>0.2.0-beta.14</Version>
     <Copyright>Copyright (c) 2026 Volodymyr Tyshkivskyi</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>WindowMix.ico</ApplicationIcon>

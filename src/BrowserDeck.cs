@@ -35,6 +35,19 @@ public sealed partial class BrowserDeck : Border, IDisposable
     public Button Tone { get; }
     internal DeckTempoStrip TempoStrip { get; }
     public TextBlock LayoutPlaceholder { get; } = new() { Text = "Browser preview hidden while editing layout", Foreground = Brushes.LightSlateGray, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    internal DeckSummary Summary { get; }
+    internal Button ToggleBrowser { get; } = new() { Padding = new Thickness(4,2,4,2), Margin = new Thickness(0) };
+    private bool folded;
+    internal void UpdateBrowserVisibility(bool editing)
+    {
+        Browser.Visibility = editing || folded ? Visibility.Hidden : Visibility.Visible;
+        LayoutPlaceholder.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        Summary.Visibility = folded && !editing ? Visibility.Visible : Visibility.Collapsed;
+        ToggleBrowser.IsEnabled = !editing;
+        ToggleBrowser.Content = folded ? "Show Browser" : "Hide Browser";
+        System.Windows.Automation.AutomationProperties.SetName(ToggleBrowser, $"{ToggleBrowser.Content} {name}");
+    }
+
     public BrowserDeck(string name, string color)
     {
         this.name = name;
@@ -55,6 +68,7 @@ public sealed partial class BrowserDeck : Border, IDisposable
         root.Children.Add(TempoStrip);
         var player = new DockPanel();
         var footer = new StackPanel();
+        SetupJog(footer, color);
         footer.Children.Add(AudioStatus); footer.Children.Add(pageStatus);
         pageStatus.TextTrimming = TextTrimming.CharacterEllipsis;
         var statusPanel = new Grid();
@@ -64,6 +78,13 @@ public sealed partial class BrowserDeck : Border, IDisposable
         statusPanel.Children.Add(edge);
         DockPanel.SetDock(statusPanel, Dock.Bottom); player.Children.Add(statusPanel);
         var screen = new Grid(); screen.Children.Add(Browser); screen.Children.Add(LayoutPlaceholder);
+        Summary = new DeckSummary(name);
+        screen.Children.Add(Summary);
+        NavigationChanged += () => { Summary.ShowTrack("", ""); Summary.ShowTransport(null, null, null, null); };
+        ToggleBrowser.Click += (_, _) => { folded = !folded; UpdateBrowserVisibility(false); };
+        DockPanel.SetDock(ToggleBrowser, Dock.Top);
+        player.Children.Add(ToggleBrowser);
+        UpdateBrowserVisibility(false);
         player.Children.Add(screen); root.Children.Add(player); Child = root;
         EnableLocalAudioDrop();
     }
@@ -113,6 +134,8 @@ public sealed partial class BrowserDeck : Border, IDisposable
         Browser.CoreWebView2.ProcessFailed += (_, _) =>
         {
             Ready = false;
+            Summary.ShowTrack("", "");
+            Summary.ShowTransport(null, null, null, null);
             ReleaseLocalAudio();
             pageStatus.Text = "Browser process stopped. Restart WindowMix to reconnect.";
             BrowserProcessFailed?.Invoke();

@@ -75,8 +75,8 @@ public partial class MainWindow
     {
         // WebView2 owns a native window, so hide its pixels while positioning controls.
         // The same live browser instance and audio session are retained.
-        a.Browser.Visibility = b.Browser.Visibility = editing ? Visibility.Hidden : Visibility.Visible;
-        a.LayoutPlaceholder.Visibility = b.LayoutPlaceholder.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        a.UpdateBrowserVisibility(editing);
+        b.UpdateBrowserVisibility(editing);
         board.SetEditing(editing);
         LayoutInspector.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         LayoutFileButtons.Visibility = LayoutInspector.Visibility;

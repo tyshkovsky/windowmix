@@ -30,7 +30,7 @@ public partial class MainWindow
         public string Track = "";
         public long RateRevision;
         public bool RateBusy, Aligning;
-        public TempoDeck(BrowserDeck browser, RecordDisplay record) { Browser = browser; Record = record; }
+        public TempoDeck(BrowserDeck browser, RecordDisplay record) { Browser = browser; Record = record; record.AttachJog(browser); }
         public void Dispose() => Scan?.Cancel.Cancel();
     }
     private sealed class BpmScan : IDisposable

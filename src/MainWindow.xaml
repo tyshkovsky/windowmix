@@ -5,6 +5,7 @@
   <Grid Margin="0,0,0,12">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
    <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+    <Button x:Name="LibraryToolbarButton" Content="Library" Click="OpenLibrary" ToolTip="Manage local tracks and playlists for both decks" IsEnabled="{Binding IsEnabled, ElementName=AccountsButton}"/>
     <Button x:Name="BeatmatchToolbarButton" Content="Beatmatch" Click="ShowTempoControls"/>
     <Button x:Name="SamplerToolbarButton" Content="Sampler" Click="OpenSampler"/>
     <Button x:Name="HistoryToolbarButton" Content="History" Click="OpenHistoryClick"

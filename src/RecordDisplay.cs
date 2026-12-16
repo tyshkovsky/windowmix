@@ -8,7 +8,7 @@ using System.Windows.Shapes;
 
 namespace WindowMix;
 
-public sealed class RecordDisplay : Grid, IDisposable
+public sealed partial class RecordDisplay : Grid, IDisposable
 {
     private readonly Image cover = new() { Width = 166, Height = 166, Stretch = Stretch.UniformToFill, Clip = new EllipseGeometry(new Point(83,83),83,83) };
     private readonly TextBlock title = new() { Text = "No track metadata", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxHeight = 42 };
@@ -55,7 +55,6 @@ public sealed class RecordDisplay : Grid, IDisposable
         // The BPM badge stays upright while only the vinyl rotates.
         var spinningLayer = new Grid { RenderTransformOrigin = new Point(.5,.5), RenderTransform = rotation };
         spinningLayer.Children.Add(platter);
-        var face = new Grid { Width = 240, Height = 240 };
         face.Children.Add(spinningLayer);
         var badgeText = new StackPanel(); badgeText.Children.Add(tempo); badgeText.Children.Add(tempoSource);
         tempoBadge = new Border { Child = badgeText, CornerRadius = new CornerRadius(8), Padding = new Thickness(12,6,12,6), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
