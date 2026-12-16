@@ -45,6 +45,8 @@ internal readonly record struct SamplerPreviewTimeline(SamplerPreviewSpan Intro,
 internal sealed class SamplerPreviewSource : IWaveProvider, IDisposable
 {
     private readonly IWaveProvider intro;
+    private readonly SamplerGain? rawGain;
+    internal void SetRawGain(double db) => rawGain?.Set(db);
     private readonly IWaveProvider repeat;
     private readonly Action rewindRepeat;
     private readonly int repeatFrames;
@@ -55,8 +57,9 @@ internal sealed class SamplerPreviewSource : IWaveProvider, IDisposable
     private bool ended;
     private bool disposed;
 
-    internal SamplerPreviewSource(SamplerRender first, SamplerRender repeated, bool loop)
+    internal SamplerPreviewSource(SamplerRender first, SamplerRender repeated, bool loop, double gainDb = 0)
     {
+        rawGain = new SamplerGain(first.Wave.SampleRate,first.Wave.Channels,gainDb);
         var firstStream = OpenRaw(first);
         RawSourceWaveStream repeatStream;
         try { repeatStream = first == repeated ? firstStream : OpenRaw(repeated); }
@@ -114,6 +117,7 @@ internal sealed class SamplerPreviewSource : IWaveProvider, IDisposable
             remaining -= read / align;
             written += read;
         }
+        rawGain?.Process(buffer.AsSpan(offset,written));
         Interlocked.Add(ref framesRead, written / align);
         return written;
     }

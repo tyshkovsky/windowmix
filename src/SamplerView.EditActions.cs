@@ -17,6 +17,7 @@ public partial class SamplerView
             value.Available = () => CanBrowseLanes && !renderingClip;
             value.Changed += RefreshClipUndoButtons;
             value.Watch(PreviewSpeed);
+            value.Watch(rawGain.Knob);
             value.Watch(TrimStart);
             value.Watch(TrimEnd);
             Waveform.History = value;
@@ -53,11 +54,11 @@ public partial class SamplerView
         }
     }
 
-    private sealed record Routes(SamplerStem? Solo, (bool Muted, StemGateSettings Gate)[] Tracks);
+    private sealed record Routes(SamplerStem? Solo, (bool Muted, StemGateSettings Gate, double GainDb)[] Tracks);
     private void TrackRouting(string label, Action change, object? key = null)
     {
         if (!ShouldJournal || CurrentStemSet is not { } set) { change(); return; }
-        Routes Capture() => new(set.Solo, set.Items.Select(t => (t.Muted, t.Gate)).ToArray());
+        Routes Capture() => new(set.Solo, set.Items.Select(t => (t.Muted, t.Gate, t.GainDb)).ToArray());
         var before = Capture();
         change();
         var after = Capture();
@@ -67,7 +68,7 @@ public partial class SamplerView
         {
             set.Solo = state.Solo;
             for (var index = 0; index < set.Items.Length; index++)
-                (set.Items[index].Muted, set.Items[index].Gate) = state.Tracks[index];
+                (set.Items[index].Muted, set.Items[index].Gate, set.Items[index].GainDb) = state.Tracks[index];
             ApplyStemRouting(set);
         }
     }

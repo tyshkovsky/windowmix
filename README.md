@@ -1,6 +1,7 @@
-# WindowMix 0.2.22
+# WindowMix 0.2.23
 
 Historical Windows preview. Source only. No installer or compiled dependencies are attached. The source archive includes the desktop project and licensing files. A file URL rejection test uses a generic example path.
 
-- Fixed horizontal crossfader dragging in In the Groove. Show or hide either browser independently while retaining its session.
-- Map Notes gained a moving audition cursor. Pitch Edit can render single-note corrections to a new take. It shifts the whole time block and cannot isolate one voice in a chord.
+- Waveform color blends low, mid and high energy on local decks, raw takes and stems. Height still shows peak amplitude.
+- Adjust raw and stem gain independently by up to 18 dB in either direction. Preview and WAV export follow those levels.
+- Keep Map Notes open while mixing. A changed source prevents an outdated pitch edit from replacing the current work.

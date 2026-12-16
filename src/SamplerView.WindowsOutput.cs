@@ -79,6 +79,7 @@ public partial class SamplerView
     {
         if (!OutputAllowed || recording != null || connecting != null)
             throw new InvalidOperationException("Confirm the playback device first.");
+        noteEditor?.Stop();
         StopPreview();
         var session = outputSession = new OutputSession(outputInput,endpoint!);
         var cancel = rollingStop = new CancellationTokenSource();

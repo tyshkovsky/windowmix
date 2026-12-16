@@ -21,7 +21,7 @@ internal readonly record struct StemGateSettings(bool Enabled, double ThresholdD
     }
 }
 
-internal readonly record struct StemLaneSettings(bool Audible, StemGateSettings Gate);
+internal readonly record struct StemLaneSettings(bool Audible, StemGateSettings Gate, double GainDb = 0);
 
 internal static class StemDsp
 {
@@ -36,11 +36,11 @@ internal static class StemDsp
     }
 
     internal static SamplerRender RenderStem(SampleWave take, SampleRange range, double speed, StemGateSettings gate,
-        CancellationToken token = default)
+        CancellationToken token = default, double gainDb = 0)
     {
         // The established renderer retains the original buffer byte-for-byte at 1×.
-        if (!gate.Enabled) return SamplerSpeed.Render(take, range, speed, token);
-        return RenderMix([take], range, speed, [new StemLaneSettings(true, gate)], token);
+        if (!gate.Enabled && gainDb == 0) return SamplerSpeed.Render(take, range, speed, token);
+        return RenderMix([take], range, speed, [new StemLaneSettings(true, gate, gainDb)], token);
     }
 
     internal static SamplerRender RenderMix(IReadOnlyList<SampleWave> tracks, SampleRange range, double speed,
@@ -147,7 +147,7 @@ internal sealed class StemMixSource : IWaveProvider, IDisposable
         for (var index = 0; index < count; index++)
         {
             var settingsAtLane = settings[index];
-            result[index] = new Routing(settingsAtLane.Audible, settingsAtLane.Gate.ThresholdPower());
+            result[index] = new Routing(settingsAtLane.Audible ? SamplerGain.Linear(settingsAtLane.GainDb) : 0, settingsAtLane.Gate.ThresholdPower());
         }
         return result;
     }
@@ -200,7 +200,7 @@ internal sealed class StemMixSource : IWaveProvider, IDisposable
         foreach (var lane in lanes) lane?.Dispose();
     }
 
-    private readonly record struct Routing(bool Audible, float ThresholdPower);
+    private readonly record struct Routing(float Level, float ThresholdPower);
 
     private sealed class RoutingState(Routing[] initial)
     {
@@ -224,7 +224,7 @@ internal sealed class StemMixSource : IWaveProvider, IDisposable
             reader = new RateReader(wave, range, speed, outputStart, outputFrames);
             channels = wave.Channels;
             muteRampFrames = Math.Max(1, wave.SampleRate / 200);
-            audibility = muteTarget = routing.Audible ? 1 : 0;
+            audibility = muteTarget = routing.Level;
             gate = new NoiseGate(wave.SampleRate, routing.ThresholdPower);
         }
 
@@ -237,7 +237,7 @@ internal sealed class StemMixSource : IWaveProvider, IDisposable
         internal void Apply(Routing routing)
         {
             gate.ThresholdPower = routing.ThresholdPower;
-            var target = routing.Audible ? 1 : 0;
+            var target = routing.Level;
             if (target == muteTarget) return;
             muteTarget = target;
             muteRemaining = muteRampFrames;

@@ -21,9 +21,9 @@ public sealed partial class BrowserDeck
     private JogSource? lastHeld;
     internal event Action? LocalPositionChanged;
 
-    private void SetupJog(StackPanel footer, string color)
+    private void SetupJog(StackPanel footer)
     {
-        overview = new(transport, color) { Visibility = Visibility.Collapsed };
+        overview = new(transport) { Visibility = Visibility.Collapsed };
         footer.Children.Insert(0, overview);
         NavigationChanged += StopJog;
         DeckEqPageReady += StartJog;
@@ -39,6 +39,7 @@ public sealed partial class BrowserDeck
         analysis = null;
         lastHeld = null;
         transport.Reset();
+        overview.SetBands([]);
         overview.Visibility = Visibility.Collapsed;
         LocalPositionChanged?.Invoke();
     }
@@ -59,11 +60,11 @@ public sealed partial class BrowserDeck
             if (token.IsCancellationRequested) return;
             analysis = result.Audio;
             transport.Peaks = result.Peaks;
+            overview.SetBands(analysis.Bands);
             transport.CanScratch = analysis.Cached;
             LocalPositionChanged?.Invoke();
             overview.ToolTip = analysis.Cached ? "Drag to seek. Turn the record to jog." :
                 "Drag to seek. This track exceeds the scratch preview limit.";
-            overview.InvalidateVisual();
         }
         catch (Exception) when (token.IsCancellationRequested) { }
         catch (Exception)

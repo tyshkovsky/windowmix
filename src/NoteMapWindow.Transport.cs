@@ -28,7 +28,8 @@ internal sealed partial class NoteMapWindow
 
     private void PlaySelected() => Play(Synthesize(),selected.Min(n=>n.Start),"MIDI");
 
-    private void Stop()
+    internal Action? BeforeAudition { get; init; }
+    internal void Stop()
     {
         clock.Stop();
         cursor.Visibility = Visibility.Hidden;
@@ -42,6 +43,7 @@ internal sealed partial class NoteMapWindow
     private void Play(SamplerRender render,int start,string label)
     {
         Stop();
+        BeforeAudition?.Invoke();
         if (testPreview == null && Environment.GetCommandLineArgs().Contains("--no-audio-device")) return;
         var player = preview = testPreview?.Invoke(render) ?? new SamplerPreview(render);
         originMs = start;

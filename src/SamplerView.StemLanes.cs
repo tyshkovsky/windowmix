@@ -11,7 +11,7 @@ public partial class SamplerView
     private bool syncingStemRows;
 
     private sealed record StemLane(Grid Row, SampleWaveform Waveform, StemClipStrip Strip, Button Mute, Button Solo, CheckBox Gate,
-        Slider Threshold, TextBlock ThresholdValue, Button Save, TextBlock Reduction);
+        Slider Threshold, TextBlock ThresholdValue, Button Save, TextBlock Reduction, GainControl Gain);
 
     private void AddStemLane(SamplerStem stem)
     {
@@ -79,6 +79,17 @@ public partial class SamplerView
             () => SetStemSolo(stem, CurrentStemSet?.Solo != stem));
         solo.Width = 65;
         actions.Children.Add(solo);
+        var gain = new GainControl(stem.ToString(),(ControlTemplate)gainResources["Knob"]);
+        History?.Watch(gain.Knob);
+        gain.Knob.ValueChanged += (_,e) =>
+        {
+            if (syncingStemRows || CurrentStemSet is not { } group) return;
+            TrackRouting($"{stem} gain", () => {
+                group.Items[Array.IndexOf(StemOrder,stem)].GainDb=e.NewValue;
+                ApplyStemRouting(group);
+            },gain.Knob);
+        };
+        actions.Children.Add(gain);
         var save = StemButton("Save WAV…", $"Save {stem} stem as WAV");
         save.Click += (_, _) => SaveStemLane(stem);
         actions.Children.Add(save);
@@ -141,7 +152,7 @@ public partial class SamplerView
         edge.SetResourceReference(Border.BackgroundProperty, "Wm.Panel");
         edge.SetResourceReference(Border.BorderBrushProperty, "Wm.Border");
         StemControlRows.Children.Add(edge);
-        stemLanes.Add(stem, new StemLane(row, waveform, strip, mute, solo, gate, threshold, value, save, reduction));
+        stemLanes.Add(stem, new StemLane(row, waveform, strip, mute, solo, gate, threshold, value, save, reduction, gain));
 
         void OnGateChange()
         {
@@ -179,6 +190,7 @@ public partial class SamplerView
                 AutomationProperties.SetName(lane.Mute, $"{lane.Mute.Content} {name}");
                 lane.Solo.Content = isSolo ? "Unsolo" : "Solo";
                 AutomationProperties.SetName(lane.Solo, $"{lane.Solo.Content} {name}");
+                lane.Gain.Knob.Value = track.GainDb;
                 lane.Gate.IsChecked = track.Gate.Enabled;
                 lane.Threshold.Value = track.Gate.ThresholdDb;
                 lane.Threshold.IsEnabled = track.Gate.Enabled;

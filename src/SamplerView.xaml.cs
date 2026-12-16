@@ -48,6 +48,7 @@ public partial class SamplerView : UserControl, IDisposable
         this.createStemPreview = createStemPreview;
         this.createTransportPreview = createTransportPreview ?? (source => new SamplerPreview(source));
         InitializeComponent();
+        InstallRawGain();
         Focusable = true;
         recordTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
         recordTimer.Tick += async (_, _) => await RefreshRecording();
@@ -93,6 +94,7 @@ public partial class SamplerView : UserControl, IDisposable
         if (closed || connecting is not null || recording is not null || finishing || grabbing || stemSplit is not null) return;
         if (append && !CanContinueRecording) return;
         if (IsWindowsOutput && (!OutputAllowed || ring != null)) return;
+        noteEditor?.Stop();
         appendTarget = append ? sample : null;
         StopPreview();
         CancelRender();
@@ -351,13 +353,14 @@ public partial class SamplerView : UserControl, IDisposable
         CancelRender();
         // Stem previews stream from the lanes. Only the original waveform needs
         // a speed-adjusted drag buffer prepared ahead of a drag gesture.
-        if (sample is not null && (previewResume.HasValue || !StemMixerActive && Speed != 1))
+        if (sample is not null && (previewResume.HasValue || !StemMixerActive && (Speed != 1 || RawDb != 0)))
             renderDelay.Start();
     }
 
     private void CancelRender()
     {
         renderDelay.Stop();
+        CancelGainRender();
         if (renderCache is not { } cache) return;
         renderCache = null;
         cache.Cancel.Cancel();
@@ -389,7 +392,7 @@ public partial class SamplerView : UserControl, IDisposable
             return;
         }
         if (sample is not { } take) return;
-        try { await GetRender(take, Selection(take), Speed, CaptureStemMix(take)); }
+        try { await GetOutputRender(take, Selection(take), Speed, CaptureStemMix(take)); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!closed) SamplerStatus.Text = "Could not render this speed. " + ex.Message; }
     }
@@ -397,6 +400,7 @@ public partial class SamplerView : UserControl, IDisposable
     private async Task StartPreview(double? resumeAt = null, SampleRange? initialRange = null)
     {
         if (sample is not { } take || !PreviewButton.IsEnabled) return;
+        noteEditor?.Stop();
         var request = ++previewRequest;
         using var preparation = new CancellationTokenSource();
         previewPreparation = preparation;
@@ -437,9 +441,9 @@ public partial class SamplerView : UserControl, IDisposable
                     () => SamplerSpeed.Render(take, range, speed, preparation.Token), preparation.Token);
                 if (closed || request != previewRequest) return;
                 first = first with { Range = first.Range with { StartFrame = first.Range.StartFrame + intro.Offset } };
-                var audio = new SamplerPreviewSource(first, repeated, LoopToggle.IsChecked == true);
+                var audio = new SamplerPreviewSource(first, repeated, LoopToggle.IsChecked == true, RawDb);
                 previewAudio = audio;
-                device = createPreview?.Invoke(first) ?? createTransportPreview(audio);
+                device = createPreview?.Invoke(SamplerGain.Render(first,RawDb)) ?? createTransportPreview(audio);
             }
             output = device;
             var timeline = new SamplerPreviewTimeline(intro, repeat);
@@ -586,12 +590,13 @@ public partial class SamplerView : UserControl, IDisposable
         var range = Selection(take);
         var speed = Speed;
         var mix = CaptureStemMix(take);
+        var db = RawDb;
         SamplerRender rendered;
-        try { rendered = await GetRender(take, range, speed, mix); }
+        try { rendered = await GetOutputRender(take, range, speed, mix); }
         catch (OperationCanceledException)
         {
             // The chosen file still belongs to the range and speed at the time of Save.
-            rendered = await Task.Run(() => mix?.Render(range, speed, CancellationToken.None) ?? SamplerSpeed.Render(take, range, speed));
+            rendered = await Task.Run(() => mix?.Render(range, speed, CancellationToken.None) ?? SamplerGain.Render(SamplerSpeed.Render(take, range, speed),db));
         }
         await Task.Run(() => rendered.Wave.WriteWav(destination, rendered.Range, overwrite: true));
     }
@@ -605,10 +610,10 @@ public partial class SamplerView : UserControl, IDisposable
             var selection = Selection(take);
             var speed = Speed;
             var revision = stemMixRevision;
-            var render = GetRender(take, selection, speed, CaptureStemMix(take));
+            var render = GetOutputRender(take, selection, speed, CaptureStemMix(take));
             if (!render.IsCompleted)
             {
-                SamplerStatus.Text = "Rendering the selected speed…";
+                SamplerStatus.Text = "Rendering the selection…";
                 await render;
                 if (closed || !ReferenceEquals(sample, take) || Selection(take) != selection || Speed != speed ||
                     stemMixRevision != revision) return;
@@ -636,7 +641,7 @@ public partial class SamplerView : UserControl, IDisposable
             return CreateFileDrop(previous.Path);
         // OLE drag must start while the button is down. The selection is normally
         // rendered in the background before the next gesture.
-        var rendered = GetRender(take, selection, speed, CaptureStemMix(take)).GetAwaiter().GetResult();
+        var rendered = GetOutputRender(take, selection, speed, CaptureStemMix(take)).GetAwaiter().GetResult();
         var path = WriteDragFile(dragFolder, name, rendered.Wave, rendered.Range);
         lastDrag = (selection, speed, revision, name, path);
         return CreateFileDrop(path);
@@ -682,6 +687,7 @@ public partial class SamplerView : UserControl, IDisposable
         if (closed) return;
         StopRolling();
         closed = true;
+        noteEditor?.Close();
         CancelStemSplit();
         recordTimer.Stop();
         connecting?.Cancel();

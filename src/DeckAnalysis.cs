@@ -9,6 +9,7 @@ internal sealed class DeckAnalysis
     private const int ChunkSize = 32768;
     private readonly List<short[]> mono = [];
     internal bool Cached => mono.Count > 0;
+    internal WaveformBands[] Bands { get; private set; } = [];
     private long frames;
     private int sampleRate;
 
@@ -23,7 +24,17 @@ internal sealed class DeckAnalysis
         var audio = new DeckAnalysis { sampleRate = source.WaveFormat.SampleRate };
         var buffer = new float[4096 * channels];
         var peaks = new float[4096];
+        // Keep filter state across bins and decoder chunks. Sum energies, never
+        // downmix for colour (opposite-phase stereo must not disappear).
+        var filters = Enumerable.Range(0,(channels+1)/2).Select(_ => new WaveformSpectrum(audio.sampleRate)).ToArray();
+        var bands = new WaveformBands[peaks.Length];
         long stride = 64;
+        void FinishBin(int bin)
+        {
+            WaveformBands measured = default;
+            foreach (var filter in filters) measured += filter.TakeEnergy();
+            bands[bin] = peaks[bin] == 0 ? default : measured;
+        }
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -35,7 +46,10 @@ internal sealed class DeckAnalysis
                 if (audio.frames == stride * peaks.Length)
                 {
                     for (int j = 0; j < peaks.Length / 2; j++)
+                    {
                         peaks[j] = Math.Max(peaks[j * 2], peaks[j * 2 + 1]);
+                        bands[j] = bands[j * 2] + bands[j * 2 + 1];
+                    }
                     Array.Clear(peaks, peaks.Length / 2, peaks.Length / 2);
                     stride *= 2;
                 }
@@ -45,8 +59,11 @@ internal sealed class DeckAnalysis
                 {
                     var value = float.IsFinite(buffer[i+c]) ? Math.Clamp(buffer[i+c], -1, 1) : 0;
                     peak = Math.Max(peak, Math.Abs(value));
+                    buffer[i+c] = value;
                     sum += value;
                 }
+                for (int c = 0; c < channels; c += 2)
+                    filters[c/2].AddFrame(buffer[i+c], c+1 < channels ? buffer[i+c+1] : 0);
                 if (audio.frames < 1024L * ChunkSize)
                 {
                     var offset = (int)(audio.frames % ChunkSize);
@@ -55,10 +72,14 @@ internal sealed class DeckAnalysis
                 }
                 else if (audio.mono.Count > 0) audio.mono.Clear();
                 audio.frames++;
+                if (audio.frames % stride == 0) FinishBin((int)(audio.frames / stride)-1);
             }
         }
         if (audio.frames == 0) throw new InvalidDataException();
-        return (audio, peaks[..(int)((audio.frames + stride - 1) / stride)]);
+        if (audio.frames % stride != 0) FinishBin((int)(audio.frames / stride));
+        var length = (int)((audio.frames + stride - 1) / stride);
+        audio.Bands = bands[..length];
+        return (audio, peaks[..length]);
     }
 
     private static bool IsWave(Stream stream)

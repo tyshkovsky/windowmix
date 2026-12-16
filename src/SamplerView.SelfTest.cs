@@ -17,8 +17,10 @@ public partial class SamplerView
         var folder = Path.Combine(AppContext.BaseDirectory, "test-profiles", "sampler-waveform");
         Directory.CreateDirectory(folder);
         SilentPreview? playback = null;
+        bool checkGain = Environment.GetCommandLineArgs().Contains("--check-gain") &&
+            Environment.GetCommandLineArgs().Contains("--no-audio-device");
         var sampler = new SamplerView((_, token) => SampleCapture.StartSilentSelfTestAsync(token), folder,
-            rendered => playback = new SilentPreview(rendered), source => new StemTestPreviewDevice(source));
+            rendered => playback = new SilentPreview(rendered), source => new StemTestPreviewDevice(source)) { History = checkGain ? new EditHistory() : null };
         var dock = new ContentControl();
         var toolbar = new Button { Content = "Sampler", HorizontalAlignment = HorizontalAlignment.Left };
         var deckInput = new TextBox { Text = "Deck search", Width = 120 };
@@ -44,7 +46,12 @@ public partial class SamplerView
             object report;
             try
             {
-                if (Environment.GetCommandLineArgs().Contains("--check-output") &&
+                if (Environment.GetCommandLineArgs().Contains("--check-modeless") &&
+                    Environment.GetCommandLineArgs().Contains("--isolated-sampler-test") &&
+                    Environment.GetCommandLineArgs().Contains("--no-audio-device"))
+                    report = await sampler.CheckModeless(host,deckInput,toolbar);
+                else if (checkGain) report = await sampler.CheckGain(folder,host);
+                else if (Environment.GetCommandLineArgs().Contains("--check-output") &&
                     Environment.GetCommandLineArgs().Contains("--no-audio-device"))
                     report = await sampler.CheckOutput(folder,host);
                 else if (Environment.GetCommandLineArgs().Contains("--check-pitch") &&

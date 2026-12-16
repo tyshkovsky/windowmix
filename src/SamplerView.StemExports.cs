@@ -7,7 +7,7 @@ namespace WindowMix;
 
 public partial class SamplerView
 {
-    private readonly record struct StemLaneExport(SampleWave Wave, SampleRange Range, double Speed, StemGateSettings Gate);
+    private readonly record struct StemLaneExport(SampleWave Wave, SampleRange Range, double Speed, StemGateSettings Gate, double GainDb);
     private (StemLaneExport Export, Task<SamplerRender> Result)? stemLaneRender;
     private (StemLaneExport Export, string Name, Task<string> File)? stemDragFile;
 
@@ -19,16 +19,16 @@ public partial class SamplerView
         var start = set.OriginalRange.StartFrame;
         var track = set.Items[Array.IndexOf(StemOrder, stem)];
         return new StemLaneExport(track.Wave, new SampleRange(range.StartFrame - start, range.EndFrame - start),
-            Speed, track.Gate);
+            Speed, track.Gate, track.GainDb);
     }
 
     private Task<SamplerRender> GetStemLaneRender(StemLaneExport export)
     {
-        if (!export.Gate.Enabled && export.Speed == 1)
+        if (!export.Gate.Enabled && export.Speed == 1 && export.GainDb == 0)
             return Task.FromResult(new SamplerRender(export.Wave, export.Range));
         if (stemLaneRender is { } cached && cached.Export == export && !cached.Result.IsFaulted)
             return cached.Result;
-        var render = Task.Run(() => StemDsp.RenderStem(export.Wave, export.Range, export.Speed, export.Gate));
+        var render = Task.Run(() => StemDsp.RenderStem(export.Wave, export.Range, export.Speed, export.Gate, gainDb: export.GainDb));
         stemLaneRender = (export, render);
         return render;
     }

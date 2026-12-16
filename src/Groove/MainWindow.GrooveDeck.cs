@@ -57,8 +57,6 @@ public partial class MainWindow
         clock.Background = Ink("#D0101010");
         clock.IsHitTestVisible = false;
         parts.Set(deck.Wave,HeightProperty,double.NaN);
-        deck.Wave.GrooveInk = Ink(accent);
-        parts.Finally(() => deck.Wave.GrooveInk = null);
         var unavailable = Text("Drop WAV, MP3, FLAC or MP4 audio here",12,"#BEB8AF");
         unavailable.HorizontalAlignment = HorizontalAlignment.Center;
         Put(wave,unavailable);

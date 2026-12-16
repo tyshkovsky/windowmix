@@ -115,9 +115,11 @@ public partial class MainWindow
         await CheckExclusiveDeckProfiles();
         var tiles = board.Snapshot();
         var pages = (a.Browser.CoreWebView2,b.Browser.CoreWebView2);
-        var fileA = Path.Combine(root,"Sunset Drive.wav");
-        var fileB = Path.Combine(root,"Nightwalk.wav");
-        SamplerView.WriteGrooveFixture(fileA,fileB);
+        var frequency = Environment.GetCommandLineArgs().Contains("--frequency-test");
+        var fileA = Path.Combine(root,frequency ? "Low Mid High Mix.wav" : "Sunset Drive.wav");
+        var fileB = Path.Combine(root,frequency ? "High Mid Low Mix.wav" : "Nightwalk.wav");
+        if (frequency) await Task.Run(() => SamplerView.WriteFrequencyFixture(fileA,fileB));
+        else SamplerView.WriteGrooveFixture(fileA,fileB);
         AccountsButton.IsEnabled = EditLayoutButton.IsEnabled = true;
         SetGroove(true);
         await SettleDeckLayout();
@@ -157,7 +159,8 @@ public partial class MainWindow
         now = .1;
         RequireDeckCheck(recentDeckCapture.Meter() is { L: > .05 and < .07,R: > .07 and < .09 },"Stereo metering");
         var view = samplerHost!.View;
-        view.LoadGrooveFixture();
+        if (frequency) await view.LoadFrequencyFixture();
+        else view.LoadGrooveFixture();
         var state = view.ReadAppearanceState();
         ApplyMidi(new(MidiTarget.LevelA,.72,false));
         ApplyMidi(new(MidiTarget.LevelB,.58,false));
@@ -194,6 +197,20 @@ public partial class MainWindow
             CheckGrooveFader();
             await CheckBrowserButtons();
             SaveGrooveShot($"groove-{w}.png");
+            if (frequency)
+            {
+                CheckFrequencyPixels(a.Wave);
+                CheckFrequencyPixels(b.Wave,true);
+                view.CheckLaneBounds();
+                var lanes=view.FixtureLanes;
+                for (int i=0;i<lanes.Length;i++) CheckFrequencyPixels(lanes[i],false,i);
+                view.ShowFixtureStems(false);
+                await SettleDeckLayout();
+                CheckFrequencyPixels(view.Waveform);
+                SaveGrooveShot($"raw-{w}.png");
+                view.ShowFixtureStems(true);
+                await SettleDeckLayout();
+            }
         }
         view.CheckGrooveRouting();
         await view.CheckGrooveExport(root);
@@ -253,7 +270,7 @@ public partial class MainWindow
             "Browser session changed.");
         await CheckGroovePlayback(root);
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"deck-self-test.json"),JsonSerializer.Serialize(new
-            { passed=true,restored,profileGuard=true,zeroPcmFold=true,pausedOnly=Environment.GetCommandLineArgs().Contains("--paused-only"),
+            { passed=true,frequency,restored,profileGuard=true,zeroPcmFold=true,pausedOnly=Environment.GetCommandLineArgs().Contains("--paused-only"),
               browserPairs=true, faderDrags=true, gainTargets=true, library=true, midiMute=true, cassetteWav=true,widths=new[]{1440,1180,860},silent=true,profiles="fixture",themes=4 }));
         Close();
     }
@@ -343,7 +360,7 @@ public partial class SamplerView
         var track = set.Items[Array.IndexOf(StemOrder,SamplerStem.Drums)];
         static void Click(Button key) => key.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Click(keys.mute);
-        if (!track.Muted || !stemLanes[SamplerStem.Drums].Waveform.IsVisible ||
+        if (!track.Muted || !Equals(keys.mute.Content,"M✓") || !stemLanes[SamplerStem.Drums].Waveform.IsVisible ||
             stemLanes[SamplerStem.Drums].Waveform.Opacity >= 1) throw new InvalidOperationException("Groove mute");
         Click(keys.mute);
         Click(keys.solo);

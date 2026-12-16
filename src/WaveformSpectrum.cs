@@ -24,7 +24,7 @@ internal sealed class WaveformSpectrum
         treble = CreateFilter(2600, sampleRate, highPass: true);
     }
 
-    internal void AddFrame(int first, int second)
+    internal void AddFrame(double first, double second)
     {
         AddChannel(first, ref left);
         AddChannel(second, ref right);

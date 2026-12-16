@@ -73,7 +73,7 @@ public sealed partial class BrowserDeck : Border, IDisposable
         root.Children.Add(TempoStrip);
         var player = new DockPanel();
         var footer = new StackPanel();
-        SetupJog(footer, color);
+        SetupJog(footer);
         footer.Children.Add(AudioStatus); footer.Children.Add(pageStatus);
         pageStatus.TextTrimming = TextTrimming.CharacterEllipsis;
         var statusPanel = new Grid();

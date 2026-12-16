@@ -14,7 +14,7 @@ internal sealed partial class NoteMapWindow
     private readonly List<UIElement> midiTools = [];
     private readonly Button corrected, undoPitch, commit;
     private bool PitchMode => Mode.SelectedIndex==2;
-    internal SampleWave? NewTake { get; private set; }
+    internal Action<SampleWave>? KeepTake { get; init; }
 
     private void RefreshPitch()
     {
@@ -81,7 +81,8 @@ internal sealed partial class NoteMapWindow
             if (!IsVisible) return;
             if (asTake)
             {
-                NewTake=wave;
+                if (KeepTake==null) throw new InvalidOperationException("Sampler unavailable.");
+                KeepTake(wave);
                 Close();
             }
             else

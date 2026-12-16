@@ -58,7 +58,12 @@ public partial class SamplerView
 
         var right = GridOf("*","36 * 28");
         var tools = GridOf("* 36 36 36 36 36 a a");
-        Put(tools,parts.Slot(SampleName));
+        var nameAndGain = new DockPanel();
+        var rawSlot = parts.Slot(rawGain);
+        DockPanel.SetDock(rawSlot,Dock.Right);
+        nameAndGain.Children.Add(rawSlot);
+        nameAndGain.Children.Add(parts.Slot(SampleName));
+        Put(tools,nameAndGain);
         Button Proxy(Button original,string name,string icon,string? caption = null)
         {
             var key = Key(name,icon,(_,_) => original.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)),caption);
@@ -122,14 +127,17 @@ public partial class SamplerView
     private void RefreshGrooveRows()
     {
         bool compact = cassetteParts != null;
-        var height = compact ? Math.Clamp(Math.Floor((StemLanesFrame.ActualHeight-12)/4)-3,19,64) : 42;
+        var height = compact ? Math.Clamp(Math.Floor((StemLanesFrame.ActualHeight-10)/4)-3,18,64) : 42;
         foreach (var (stem,lane) in stemLanes)
         {
             if (cassetteParts is { } parts && !grooveRouting.ContainsKey(stem))
             {
                 var panel = new StackPanel { Orientation = Orientation.Horizontal,HorizontalAlignment = HorizontalAlignment.Right };
                 var column = lane.Row.ColumnDefinitions[0];
-                parts.Set(column,ColumnDefinition.WidthProperty,new GridLength(116));
+                parts.Set(column,ColumnDefinition.WidthProperty,new GridLength(218));
+                parts.Set(lane.Gain.Caption,VisibilityProperty,Visibility.Collapsed);
+                parts.Set(lane.Gain,HeightProperty,double.NaN);
+                panel.Children.Add(parts.Slot(lane.Gain));
                 Button Route(string symbol, Button target)
                 {
                     var key = new Button { Content = symbol,Width=28,Margin=new Thickness(1),Padding=new Thickness(0),
@@ -142,7 +150,7 @@ public partial class SamplerView
                 var mute = Route("M",lane.Mute);
                 var solo = Route("S",lane.Solo);
                 grooveRouting[stem] = (mute,solo);
-                Grid.SetRowSpan(panel,2);
+                Grid.SetRow(panel,1);
                 lane.Row.Children.Add(panel);
                 parts.Finally(() => { lane.Row.Children.Remove(panel); grooveRouting.Remove(stem); });
             }
@@ -152,17 +160,17 @@ public partial class SamplerView
                 {
                     key.ToolTip = AutomationProperties.GetName(source);
                     AutomationProperties.SetName(key,(string)key.ToolTip);
-                    if (source.Content is "Unmute" or "Unsolo") key.Background = Ink("#95542F");
+                    bool active = source.Content is "Unmute" or "Unsolo";
+                    key.Content = (key == routing.mute ? "M" : "S") + (active ? "✓" : "");
+                    if (active) key.Background = Ink("#95542F");
                     else key.ClearValue(Control.BackgroundProperty);
                 }
             }
-            lane.Row.Height = height + (lane.Strip.Visibility == Visibility.Visible ? 27 : 0);
+            var stripHeight = lane.Strip.Visibility == Visibility.Visible ? 27 : 0;
+            // A spanning control can expand the auto row and push the waveform below the lane.
+            lane.Row.RowDefinitions[0].Height = compact ? new GridLength(stripHeight) : GridLength.Auto;
+            lane.Row.Height = height + stripHeight;
             lane.Row.RowDefinitions[1].Height = new GridLength(height);
-            if (compact == (lane.Waveform.LaneInk != null)) continue;
-            lane.Waveform.LaneInk = !compact ? null : Ink(stem switch {
-                SamplerStem.Drums => "#69B2F3", SamplerStem.Bass => "#F37E69",
-                SamplerStem.Vocals => "#CC92F4", _ => "#9ED67E" });
-            lane.Waveform.InvalidateVisual();
         }
     }
 }

@@ -6,16 +6,12 @@ namespace WindowMix;
 
 public sealed class SampleWaveform : FrameworkElement
 {
-    internal Brush? LaneInk { get; set; }
     private static readonly Brush Selected = CreateBrush("#24394C");
     private static readonly Brush WaveColor = CreateBrush("#68DCCD");
-    private static readonly Brush UnselectedWave = CreateBrush("#52647D");
     private static readonly Brush EndColor = CreateBrush("#B2A2FF");
     private static readonly Brush RecordHead = CreateBrush("#F294A9");
     private static readonly Brush PreviewHead = CreateBrush("#F5F7FF");
     private static readonly Brush CenterLine = CreateBrush("#304057");
-    private static readonly (Brush Selected, Brush Dimmed)[,] BandColors = CreateBandColors();
-    private const int BlendSteps = 20;
     private const double GripWidth = 6;
     private const double PreviewHeadWidth = 2;
 
@@ -39,7 +35,10 @@ public sealed class SampleWaveform : FrameworkElement
         previewHead.Opacity = 0;
         previewHead.Transform = previewHeadTransform;
         using (var drawing = previewHead.RenderOpen())
+        {
+            drawing.DrawRectangle(Brushes.Black, null, new Rect(-.5, 0, 2, 1));
             drawing.DrawRectangle(PreviewHead, null, new Rect(0, 0, 1, 1));
+        }
         AddVisualChild(previewHead);
         SizeChanged += (_, _) => UpdatePreviewHead();
     }
@@ -137,7 +136,8 @@ public sealed class SampleWaveform : FrameworkElement
             var peak = peaks[index];
             var top = middle - peak.Maximum * amplitude;
             var bottom = middle - peak.Minimum * amplitude;
-            context.DrawRectangle(LaneInk ?? GetBandBrush(peak.Bands, live || (x >= left && x <= right)), null,
+            context.DrawRectangle(WaveformPalette.Ink(peak.Minimum == 0 && peak.Maximum == 0 ? default : peak.Bands,
+                live || (x >= left && x <= right)), null,
                 new Rect(x, top, barWidth, Math.Max(1, bottom - top)));
         }
         if (live)
@@ -149,42 +149,6 @@ public sealed class SampleWaveform : FrameworkElement
             DrawGrip(context, left, WaveColor);
             DrawGrip(context, right, EndColor);
         }
-    }
-
-    private static Brush GetBandBrush(WaveformBands bands, bool selected)
-    {
-        var total = bands.Bass + bands.Mid + bands.Treble;
-        if (total <= 0) return selected ? WaveColor : UnselectedWave;
-        var bass = Math.Clamp((int)Math.Round(bands.Bass / total * BlendSteps), 0, BlendSteps);
-        var mid = Math.Clamp((int)Math.Round(bands.Mid / total * BlendSteps), 0, BlendSteps - bass);
-        var colors = BandColors[bass, mid];
-        return selected ? colors.Selected : colors.Dimmed;
-    }
-
-    private static (Brush, Brush)[,] CreateBandColors()
-    {
-        var colors = new (Brush, Brush)[BlendSteps + 1, BlendSteps + 1];
-        for (var bass = 0; bass <= BlendSteps; bass++)
-        {
-            for (var mid = 0; mid <= BlendSteps - bass; mid++)
-            {
-                var treble = BlendSteps - bass - mid;
-                // Bass red, mids amber, treble blue. Cache blends for both selection states.
-                var red = (244 * bass + 255 * mid + 106 * treble) / BlendSteps;
-                var green = (91 * bass + 194 * mid + 163 * treble) / BlendSteps;
-                var blue = (101 * bass + 91 * mid + 255 * treble) / BlendSteps;
-                colors[bass, mid] = (FromRgb(red, green, blue, 1), FromRgb(red, green, blue, .66));
-            }
-        }
-        return colors;
-    }
-
-    private static Brush FromRgb(int red, int green, int blue, double brightness)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb((byte)(red * brightness), (byte)(green * brightness),
-            (byte)(blue * brightness)));
-        brush.Freeze();
-        return brush;
     }
 
     private void DrawGrip(DrawingContext context, double x, Brush color)

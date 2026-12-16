@@ -19,6 +19,7 @@ public partial class SamplerView
         internal ClipLayout Layout { get; set; } = new(Original.FrameCount);
         internal SampleWave Wave { get; set; } = Original;
         internal SamplePeak[] Peaks { get; set; } = OriginalPeaks;
+        internal double GainDb { get; set; }
         internal bool Muted { get; set; }
         internal StemGateSettings Gate { get; set; } = StemGateSettings.Default;
     }
@@ -53,7 +54,7 @@ public partial class SamplerView
             : null;
 
     private static StemLaneSettings[] Routing(StemTakeSet set) => set.Items.Select((track, index) =>
-        new StemLaneSettings(set.Solo is { } solo ? solo == StemOrder[index] : !track.Muted, track.Gate)).ToArray();
+        new StemLaneSettings(set.Solo is { } solo ? solo == StemOrder[index] : !track.Muted, track.Gate, track.GainDb)).ToArray();
 
     private async void ToggleStemSplit(object sender, RoutedEventArgs e)
     {
@@ -308,6 +309,7 @@ public partial class SamplerView
         ClipTools.Visibility = showMix ? Visibility.Visible : Visibility.Collapsed;
         if (showMix && CurrentStemSet is { } set) RefreshStemRows(set);
         LanePicker.IsEnabled = canUseSample && !processing;
+        RefreshRawGain(canUseSample);
         RefreshRecordingActions();
     }
 }

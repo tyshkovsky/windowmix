@@ -22,6 +22,7 @@ public partial class SamplerView
         internal StemTakeSet? SelectedGroup;
         internal SampleRange RawTrim = take.FullRange;
         internal SamplerEdit? Saved;
+        internal double GainDb;
         internal bool Superseded;
         internal bool Pinned => !Superseded && Groups.Count > 0;
     }
@@ -85,7 +86,7 @@ public partial class SamplerView
         {
             var old = LaneFor(previous);
             var version = rawLanes.Values.Where(lane => lane.Number == old.Number).Max(lane => lane.Version) + 1;
-            var next = new RawLane(old.Number, version, combined) { SelectedGroup = old.SelectedGroup };
+            var next = new RawLane(old.Number, version, combined) { SelectedGroup = old.SelectedGroup, GainDb = old.GainDb };
             next.Groups.AddRange(old.Groups);
             var name = SampleName.Text;
             RememberCurrentTake(combined);

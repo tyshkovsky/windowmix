@@ -7,9 +7,9 @@ public partial class SamplerView
     private bool restoringSession;
 
     private sealed record RawState(int Number, int Version, SampleWave Take, SampleRange Trim,
-        StemTakeSet[] Groups, StemTakeSet? Selected, SamplerEdit? Saved, bool Superseded);
+        StemTakeSet[] Groups, StemTakeSet? Selected, SamplerEdit? Saved, bool Superseded, double GainDb);
     private sealed record TrackState(ClipLayout Layout, SampleWave Wave, SamplePeak[] Peaks,
-        bool Muted, StemGateSettings Gate);
+        bool Muted, StemGateSettings Gate, double GainDb);
     private sealed record GroupState(StemTakeSet Group, SampleRange Trim, SamplerStem? Solo,
         int SelectedTrack, int SelectedClip, ClipChange[] Edits, int EditIndex, TrackState[] Tracks);
     private sealed record SessionState(SamplerEdit? Active, RawState[] Raw, GroupState[] Groups,
@@ -58,11 +58,11 @@ public partial class SamplerView
                 takeSource, Speed, showingGrab, StemMixerActive ? CurrentStemSet : null)
             : null;
         var raw = rawLanes.Values.Select(lane => new RawState(lane.Number, lane.Version, lane.Take,
-            lane.RawTrim, lane.Groups.ToArray(), lane.SelectedGroup, lane.Saved, lane.Superseded)).ToArray();
+            lane.RawTrim, lane.Groups.ToArray(), lane.SelectedGroup, lane.Saved, lane.Superseded, lane.GainDb)).ToArray();
         var groups = raw.SelectMany(lane => lane.Groups).DistinctBy(group => group.Number)
             .Select(group => new GroupState(group, group.Trim, group.Solo, group.SelectedTrack, group.SelectedClip,
                 group.Edits.ToArray(), group.EditIndex, group.Items.Select(item =>
-                    new TrackState(item.Layout, item.Wave, item.Peaks, item.Muted, item.Gate)).ToArray())).ToArray();
+                    new TrackState(item.Layout, item.Wave, item.Peaks, item.Muted, item.Gate, item.GainDb)).ToArray())).ToArray();
         return new SessionState(active, raw, groups, takeHistory.ToArray(), undoIndex, nextRawId, nextGroupId,
             CaptureSource.SelectedIndex, Speed, LoopToggle.IsChecked == true, cueFrame, SampleName.Text);
     }
@@ -95,6 +95,7 @@ public partial class SamplerView
                     track.Peaks = saved.Peaks;
                     track.Muted = saved.Muted;
                     track.Gate = saved.Gate;
+                    track.GainDb = saved.GainDb;
                 }
             }
 
@@ -105,7 +106,7 @@ public partial class SamplerView
             {
                 var restored = new RawLane(lane.Number, lane.Version, lane.Take)
                 {
-                    RawTrim = lane.Trim, SelectedGroup = lane.Selected, Saved = lane.Saved, Superseded = lane.Superseded
+                    RawTrim = lane.Trim, SelectedGroup = lane.Selected, Saved = lane.Saved, Superseded = lane.Superseded, GainDb = lane.GainDb
                 };
                 restored.Groups.AddRange(lane.Groups);
                 rawLanes.Add(lane.Take, restored);
