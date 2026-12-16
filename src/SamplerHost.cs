@@ -164,14 +164,15 @@ internal sealed class SamplerHost : IDisposable
     private void CanUndoTake(object sender, CanExecuteRoutedEventArgs e)
     {
         if (!HasSamplerContext((Window)sender) || IsInteractive(e.OriginalSource as DependencyObject, undoOnly: true)) return;
-        e.CanExecute = view.CanRestorePreviousTake;
+        e.CanExecute = view.CanUndoActiveClip || view.CanRestorePreviousTake;
         e.Handled = true;
     }
 
     private void UndoTake(object sender, ExecutedRoutedEventArgs e)
     {
         if (!HasSamplerContext((Window)sender) || IsInteractive(e.OriginalSource as DependencyObject, undoOnly: true)) return;
-        e.Handled = view.RestorePreviousTake();
+        if (view.CanUndoActiveClip) { view.UndoActiveClip(); e.Handled = true; }
+        else e.Handled = view.RestorePreviousTake();
     }
 
     private bool IsInsideSampler(DependencyObject? element)

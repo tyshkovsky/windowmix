@@ -24,8 +24,9 @@ public partial class SamplerView
             {
                 var raw = await view.CheckRawLoopTransport(folder, () => player);
                 var stems = await view.CheckStemLoopTransport(() => player);
+                var clips = await view.CheckClipWorkflow(folder, () => player);
                 passed = true;
-                report = new { passed, raw, stems, usedAudioDevice = false };
+                report = new { passed, raw, stems, clips, usedAudioDevice = false };
             }
             catch (Exception ex) { report = new { passed, error = ex.ToString(), status = view.SamplerStatus.Text }; }
             try

@@ -10,22 +10,32 @@ public partial class SamplerView
     private readonly Dictionary<SamplerStem, StemLane> stemLanes = [];
     private bool syncingStemRows;
 
-    private sealed record StemLane(Grid Row, SampleWaveform Waveform, Button Mute, Button Solo, CheckBox Gate,
+    private sealed record StemLane(Grid Row, SampleWaveform Waveform, StemClipStrip Strip, Button Mute, Button Solo, CheckBox Gate,
         Slider Threshold, TextBlock ThresholdValue, Button Save, TextBlock Reduction);
 
     private void AddStemLane(SamplerStem stem)
     {
         var row = new Grid { Height = 42, Margin = new Thickness(0, 0, 0, 3) };
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(65) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         var band = StemLabel(stem.ToString());
         band.VerticalAlignment = VerticalAlignment.Center;
         band.FontWeight = FontWeights.SemiBold;
+        Grid.SetRowSpan(band, 2);
         row.Children.Add(band);
+        var strip = new StemClipStrip { Height = 27, Visibility = Visibility.Collapsed, ClipToBounds = true };
+        AutomationProperties.SetName(strip, $"{stem} clip strip");
+        Grid.SetColumn(strip, 1);
+        row.Children.Add(strip);
+        strip.Picked += (id, frame) => PickClip(stem, id, frame);
+        strip.Moved += (id, start) => MoveClip(stem, id, start);
 
         var waveform = new SampleWaveform { ClipToBounds = true };
         AutomationProperties.SetName(waveform, $"{stem} stem waveform");
         Grid.SetColumn(waveform, 1);
+        Grid.SetRow(waveform, 1);
         row.Children.Add(waveform);
         StemLaneRows.Children.Add(row);
 
@@ -39,7 +49,10 @@ public partial class SamplerView
         waveform.CueRequested += position =>
         {
             if (StemMixerActive && CurrentStemSet is { } set && sample is { } take)
+            {
+                if (EditClips.IsChecked == true) SelectClipAt(stem, (int)Math.Round(position * set.OriginalRange.FrameCount));
                 PlaceCue((set.OriginalRange.StartFrame + position * set.OriginalRange.FrameCount) / take.FrameCount);
+            }
         };
         waveform.ExportRequested += () => DragStemLane(stem, waveform);
 
@@ -116,7 +129,7 @@ public partial class SamplerView
         edge.SetResourceReference(Border.BackgroundProperty, "Wm.Panel");
         edge.SetResourceReference(Border.BorderBrushProperty, "Wm.Border");
         StemControlRows.Children.Add(edge);
-        stemLanes.Add(stem, new StemLane(row, waveform, mute, solo, gate, threshold, value, save, reduction));
+        stemLanes.Add(stem, new StemLane(row, waveform, strip, mute, solo, gate, threshold, value, save, reduction));
 
         void OnGateChange()
         {
@@ -159,6 +172,7 @@ public partial class SamplerView
         var allMuted = set.Solo is null && set.Items.All(track => track.Muted);
         AllStemsMutedPanel.Visibility = allMuted ? Visibility.Visible : Visibility.Hidden;
         if (sample is { } take) SyncStemSelection(take);
+        RefreshClipTools(set);
         SetStemPreviewPosition(Waveform.PreviewPosition);
     }
 
@@ -184,6 +198,7 @@ public partial class SamplerView
         {
             if (!stemLanes.TryGetValue(StemOrder[index], out var lane)) continue;
             lane.Waveform.SetPreviewPosition(relative);
+            if (lane.Strip.IsVisible) lane.Strip.SetHead(relative);
             var reduction = CurrentGateReductionDb(index);
             var label = !set.Items[index].Gate.Enabled ? "Off" :
                 output == null ? "Ready" : reduction < .05 ? "Open" : $"−{reduction:0.0} dB";

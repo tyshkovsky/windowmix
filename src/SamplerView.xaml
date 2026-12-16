@@ -157,6 +157,17 @@
       <Button x:Name="GrabRecentButton" Content="Grab last 30 seconds" Click="GrabRecent" IsEnabled="False"
               ToolTip="Use the most recent 30 seconds from the selected source."/>
     </WrapPanel>
+    <WrapPanel x:Name="ClipTools" DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="Collapsed">
+     <CheckBox x:Name="EditClips" Content="Edit clips" Margin="1,0,12,0" VerticalAlignment="Center"
+               Foreground="{DynamicResource Wm.Text}" Click="ToggleClipTools"
+               ToolTip="Show separate clip strips. Drag a strip to move its audio. Waveform gestures stay the same."/>
+     <WrapPanel x:Name="ClipActions" Visibility="Collapsed">
+      <Button x:Name="SplitClipButton" Content="Split at playhead" Click="SplitAtHead"/>
+      <Button x:Name="UndoClipButton" Content="Undo clip" Click="UndoClip"/>
+      <Button x:Name="RedoClipButton" Content="Redo" Click="RedoClip"/>
+     </WrapPanel>
+     <TextBlock x:Name="ClipHelp" Visibility="Collapsed" Foreground="{DynamicResource Wm.Subtle}" Margin="3,0,0,2" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </WrapPanel>
     <TextBlock x:Name="WaveformGestures" DockPanel.Dock="Bottom" Margin="0,6,0,4" Foreground="{DynamicResource Wm.Subtle}"
                TextWrapping="Wrap" Visibility="Collapsed"
                Text="Click to cue. Drag inside to slide, past the waveform to export WAV. Drag an edge to trim. Shift-drag or drag outside to select."/>

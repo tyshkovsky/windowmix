@@ -14,8 +14,11 @@ public partial class SamplerView
     private bool HasStemResults => CurrentStemSet is not null;
     private StemTakeSet? CurrentStemSet => sample is { } take ? LaneFor(take).SelectedGroup : null;
 
-    private sealed record StemTrack(SampleWave Wave, SamplePeak[] Peaks)
+    private sealed record StemTrack(SampleWave Original, SamplePeak[] OriginalPeaks)
     {
+        internal ClipLayout Layout { get; set; } = new(Original.FrameCount);
+        internal SampleWave Wave { get; set; } = Original;
+        internal SamplePeak[] Peaks { get; set; } = OriginalPeaks;
         internal bool Muted { get; set; }
         internal StemGateSettings Gate { get; set; } = StemGateSettings.Default;
     }
@@ -24,6 +27,10 @@ public partial class SamplerView
     {
         internal SampleRange Trim { get; set; } = OriginalRange;
         internal int Number { get; set; }
+        internal readonly List<ClipChange> Edits = [];
+        internal int EditIndex;
+        internal int SelectedTrack;
+        internal int SelectedClip = 1;
         internal SamplerStem? Solo { get; set; }
         internal long ByteCount => Items.Sum(item => (long)item.Wave.FrameCount * item.Wave.Channels * sizeof(short));
     }
@@ -286,6 +293,7 @@ public partial class SamplerView
         SaveButton.Content = StemMixerActive ? "Save stem mix…" : "Save WAV…";
         OriginalWaveformFrame.Visibility = showMix ? Visibility.Collapsed : Visibility.Visible;
         StemLanesFrame.Visibility = StemControlRows.Visibility = showMix ? Visibility.Visible : Visibility.Collapsed;
+        ClipTools.Visibility = showMix ? Visibility.Visible : Visibility.Collapsed;
         if (showMix && CurrentStemSet is { } set) RefreshStemRows(set);
         LanePicker.IsEnabled = canUseSample && !processing;
         RefreshRecordingActions();
