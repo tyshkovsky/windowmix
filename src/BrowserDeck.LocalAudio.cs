@@ -19,44 +19,9 @@ public sealed partial class BrowserDeck
 
     internal string LocalAudioStatus => pageStatus.Text;
 
-    private void EnableLocalAudioDrop()
-    {
-        // Let WPF open Explorer files on a deck. Do not hand selected paths to the website.
-        Browser.AllowExternalDrop = false;
-        AllowDrop = true;
-        AddHandler(DragDrop.PreviewDragEnterEvent, new DragEventHandler(OnLocalAudioDrag), true);
-        AddHandler(DragDrop.PreviewDragOverEvent, new DragEventHandler(OnLocalAudioDrag), true);
-        AddHandler(DragDrop.PreviewDropEvent, new DragEventHandler(OnLocalAudioDrop), true);
-    }
-
-    private void OnLocalAudioDrag(object sender, DragEventArgs e)
-    {
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
-        var supported = LocalAudioDropPath(e.Data) is { } path && LocalAudioMime(path) is not null;
-        e.Effects = Ready && supported ? e.AllowedEffects & DragDropEffects.Copy : DragDropEffects.None;
-        if (!supported) pageStatus.Text = $"Drop one {LocalAudioFormats} file on this deck.";
-        e.Handled = true;
-    }
-
-    private void OnLocalAudioDrop(object sender, DragEventArgs e)
-    {
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
-        e.Effects = TryOpenLocalAudioDrop(e.Data) ? DragDropEffects.Copy : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private static string? LocalAudioDropPath(IDataObject data) =>
-        data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files ? files[0] : null;
-
-    internal bool TryOpenLocalAudioDrop(IDataObject data)
-    {
-        if (LocalAudioDropPath(data) is { } path) return TryOpenLocalAudio(path);
-        pageStatus.Text = $"Drop one {LocalAudioFormats} file on this deck.";
-        return false;
-    }
-
     internal bool TryOpenLocalAudio(string path)
     {
+        pendingDrop?.Cancel();
         if (!Ready)
         {
             pageStatus.Text = "Wait for this deck to finish starting before dropping a file.";
@@ -76,6 +41,11 @@ public sealed partial class BrowserDeck
             return false;
         }
 
+        return NavigateLocal(incoming);
+    }
+
+    private bool NavigateLocal(LocalDeckAudio incoming)
+    {
         var previous = localAudio;
         localAudio = incoming;
         try
@@ -84,7 +54,7 @@ public sealed partial class BrowserDeck
             previous?.Dispose();
             return true;
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             localAudio = previous;
             incoming.Dispose();
@@ -104,7 +74,7 @@ public sealed partial class BrowserDeck
         _ => null
     };
 
-    private bool IsLocalAudioPage(Uri? uri) => localAudio is { } track && IsLocalAudioOrigin(uri, track) &&
+    internal bool IsLocalAudioPage(Uri? uri) => localAudio is { } track && IsLocalAudioOrigin(uri, track) &&
         uri!.AbsolutePath == PlayerPath;
 
     private static bool IsLocalAudioAddress(Uri? uri) => uri is { IsAbsoluteUri: true, Scheme: "https" } &&
@@ -112,6 +82,7 @@ public sealed partial class BrowserDeck
 
     private void ReleaseLocalAudio()
     {
+        pendingDrop?.Cancel();
         StopJog();
         localAudio?.Dispose();
         localAudio = null;
@@ -138,15 +109,15 @@ public sealed partial class BrowserDeck
         var core = Browser.CoreWebView2;
         core.AddWebResourceRequestedFilter($"https://*{LocalAudioHost}/*", CoreWebView2WebResourceContext.All,
             CoreWebView2WebResourceRequestSourceKinds.All);
-        core.WebResourceRequested += OnLocalAudioRequest;
+        core.WebResourceRequested += (_, e) => ServeLocalAudio(e, localAudio, Browser.Source);
         core.DocumentTitleChanged += (_, _) => UpdateLocalAudioStatus();
     }
 
-    private void OnLocalAudioRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    private void ServeLocalAudio(CoreWebView2WebResourceRequestedEventArgs e, LocalDeckAudio? track, Uri? source, bool probe = false)
     {
         if (Environment is not { } environment) return;
         var request = e.Request;
-        if (localAudio is not { } track || !Uri.TryCreate(request.Uri, UriKind.Absolute, out var uri) ||
+        if (track == null || !Uri.TryCreate(request.Uri, UriKind.Absolute, out var uri) ||
             !IsLocalAudioOrigin(uri, track) || request.Method is not ("GET" or "HEAD"))
         {
             e.Response = environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", LocalResponseHeaders);
@@ -156,16 +127,17 @@ public sealed partial class BrowserDeck
         if (uri.AbsolutePath == PlayerPath && e.ResourceContext == CoreWebView2WebResourceContext.Document &&
             (!request.Headers.Contains("Sec-Fetch-Dest") || request.Headers.GetHeader("Sec-Fetch-Dest") == "document"))
         {
-            var html = request.Method == "HEAD" ? Stream.Null : new MemoryStream(track.Player, writable: false);
+            var document = probe ? ProbeHtml : track.Player;
+            var html = request.Method == "HEAD" ? Stream.Null : new MemoryStream(document, writable: false);
             e.Response = environment.CreateWebResourceResponse(html, 200, "OK", LocalResponseHeaders +
-                $"Content-Length: {track.Player.Length.ToString(CultureInfo.InvariantCulture)}\r\n" +
+                $"Content-Length: {document.Length.ToString(CultureInfo.InvariantCulture)}\r\n" +
                 "Content-Type: text/html; charset=utf-8\r\n" +
                 "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n");
             return;
         }
 
         if (uri.AbsolutePath != AudioPath || e.ResourceContext != CoreWebView2WebResourceContext.Media ||
-            !IsLocalAudioPage(Browser.Source) || request.Headers.Contains("Sec-Fetch-Site") &&
+            !IsLocalAudioOrigin(source, track) || source!.AbsolutePath != PlayerPath || request.Headers.Contains("Sec-Fetch-Site") &&
             request.Headers.GetHeader("Sec-Fetch-Site") is not ("same-origin" or "none"))
         {
             e.Response = environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", LocalResponseHeaders);
@@ -219,7 +191,7 @@ public sealed partial class BrowserDeck
             long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out result);
     }
 
-    private sealed class LocalDeckAudio(SafeFileHandle file, long length, string mime, string name) : IDisposable
+    private sealed partial class LocalDeckAudio(SafeFileHandle file, long length, string mime, string name) : IDisposable
     {
         internal string Host { get; } = Guid.NewGuid().ToString("N") + LocalAudioHost;
         internal string Mime { get; } = mime;

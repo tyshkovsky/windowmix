@@ -668,6 +668,7 @@ public partial class SamplerView : UserControl, IDisposable
     public void Dispose()
     {
         if (closed) return;
+        StopRolling();
         closed = true;
         CancelStemSplit();
         recordTimer.Stop();

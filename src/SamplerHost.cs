@@ -45,6 +45,7 @@ internal sealed class SamplerHost : IDisposable
         if (preferPopOut) { PopOut(); return; }
         if (dock.Visibility == Visibility.Visible)
         {
+            view.StopRolling();
             dockHasFocus = false;
             dock.Visibility = Visibility.Collapsed;
         }
@@ -128,6 +129,7 @@ internal sealed class SamplerHost : IDisposable
     private void OnPopOutClosed(object? sender, EventArgs e)
     {
         if (sender is not Window window || !ReferenceEquals(popOut, window)) return;
+        view.StopRolling();
         popOut = null;
         DetachFloatingKeys(window);
         ClearFloatingContent(window);

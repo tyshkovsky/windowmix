@@ -88,8 +88,13 @@ public sealed partial class BrowserDeck : Border, IDisposable
         screen.Children.Add(Summary);
         NavigationChanged += () => { Summary.ShowTrack("", ""); Summary.ShowTransport(null, null, null, null); };
         ToggleBrowser.Click += (_, _) => { folded = !folded; UpdateBrowserVisibility(false); };
-        DockPanel.SetDock(ToggleBrowser, Dock.Top);
-        player.Children.Add(ToggleBrowser);
+        var header = new DockPanel();
+        header.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = ToggleBrowser });
+        DockPanel.SetDock(ToggleBrowser, Dock.Right);
+        header.Children.Add(ToggleBrowser);
+        header.Children.Add(DropLabel());
+        DockPanel.SetDock(header, Dock.Top);
+        player.Children.Add(header);
         UpdateBrowserVisibility(false);
         player.Children.Add(screen); root.Children.Add(player); Child = root;
         EnableLocalAudioDrop();

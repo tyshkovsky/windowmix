@@ -52,17 +52,13 @@ public partial class MainWindow
         tempoA.BaseBpm = 124; tempoB.BaseBpm = 126;
         UpdateBpmBadge(tempoA); UpdateBpmBadge(tempoB);
         double now = 0;
-        using var delivered = new CountdownEvent(2);
-        recentDeckCapture = new SamplerRollingCapture(1,2,(id,stop,started,packet) =>
+        recentDeckCapture = new SamplerRollingCapture(SampleCaptureSource.Mix, () => now);
+        for (int id = 1; id <= 2; id++)
         {
-            started();
             var data = new short[4410 * 2];
             for (int i=0;i<4410;i++) data[i*2+id-1] = (short)((id==1 ? 2700 : 3600)*Math.Sin(i*.07));
-            packet(data,4410,0,false);
-            delivered.Signal();
-            stop.WaitOne();
-        },() => now);
-        RequireDeckCheck(delivered.Wait(2000),"Meter input");
+            recentDeckCapture.Push(id == 2, data, 0);
+        }
         now = .1;
         RequireDeckCheck(recentDeckCapture.Meter() is { L: > .05 and < .07,R: > .07 and < .09 },"Stereo metering");
         var view = samplerHost!.View;
@@ -95,7 +91,7 @@ public partial class MainWindow
             UpdateLayout();
             foreach (var element in new FrameworkElement[]{recordA,recordB,Master,a.Trim,b.Trim,a.TempoStrip.EqLow,
                 b.TempoStrip.EqHigh,Crossfader,a.TempoStrip.Fader,b.TempoStrip.Fader,AppMenu,
-                view.RecordButton,view.ContinueButton,view.Cassette,view.StemLanesFrame})
+                view.RecordButton,view.ContinueButton,view.ArmRecent,view.GrabRecentButton,view.Cassette,view.StemLanesFrame})
                 RequireDeckCheck(element.IsVisible && element.ActualWidth > 0 && element.ActualHeight > 0 &&
                     new Rect(RenderSize).Contains(BoundsIn(element,this)), $"Clipped {element.Name} {element.GetType().Name} at {w}.");
             RequireDeckCheck(BoundsIn(SamplerToolbarButton,this).Top < 25,"Toolbar wrapped");

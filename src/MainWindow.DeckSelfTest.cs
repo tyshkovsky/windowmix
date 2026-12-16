@@ -19,6 +19,14 @@ public partial class MainWindow
         object report;
         try
         {
+            if (SilentDeckTest && Environment.GetCommandLineArgs().Contains("--drop-test"))
+            {
+                var verified = await CheckExplorerDrops(folder);
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"),
+                    JsonSerializer.Serialize(new { passed = true, verified }));
+                Close();
+                return;
+            }
             var checkProfiles = SilentDeckTest && Environment.GetCommandLineArgs().Contains("--check-deck-profiles");
             if (checkProfiles) await CheckAccountProfile();
             var searches = await CheckDeckSearch();
@@ -489,7 +497,11 @@ public partial class MainWindow
         silence.WriteWav(path, silence.FullRange, overwrite: true);
     }
 
-    private static DragDropEffects DropFileOnDeck(BrowserDeck deck, string path)
+    private static DragDropEffects DropFileOnDeck(BrowserDeck deck, string path) =>
+        RouteDrop(deck.Browser, [path], DragDrop.PreviewDropEvent);
+
+    private static DragDropEffects RouteDrop(UIElement target, string[] paths, RoutedEvent action,
+        DragDropEffects allowed = DragDropEffects.Copy)
     {
         // WPF constructs these arguments internally from OLE. Raising the same
         // routed event from the WebView exercises the child-to-deck drop route.
@@ -497,10 +509,10 @@ public partial class MainWindow
         var constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, binder: null,
             [typeof(IDataObject), typeof(DragDropKeyStates), typeof(DragDropEffects), typeof(DependencyObject), typeof(Point)],
             modifiers: null) ?? throw new InvalidOperationException("The WPF drag event constructor is unavailable.");
-        var data = new DataObject(DataFormats.FileDrop, new[] { path });
-        var drop = (DragEventArgs)constructor.Invoke([data, DragDropKeyStates.None, DragDropEffects.Copy, deck.Browser, new Point(20, 20)]);
-        drop.RoutedEvent = DragDrop.PreviewDropEvent;
-        deck.Browser.RaiseEvent(drop);
+        var data = new DataObject(DataFormats.FileDrop, paths);
+        var drop = (DragEventArgs)constructor.Invoke([data, DragDropKeyStates.None, allowed, target, new Point(20, 20)]);
+        drop.RoutedEvent = action;
+        target.RaiseEvent(drop);
         RequireDeckCheck(drop.Handled, "The browser-to-deck route did not handle the file drop.");
         return drop.Effects;
     }

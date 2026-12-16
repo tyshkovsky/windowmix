@@ -21,6 +21,8 @@ public partial class MainWindow
     private void BuildLayout()
     {
         LayoutHost.Content = board;
+        a.AttachDropTarget(recordA);
+        b.AttachDropTarget(recordB);
         AddDeck(a, "A", 0); AddDeck(b, "B", 680); board.Add("record-a", "Deck A record", recordA, new(440,128,220,356),160,200); board.Add("record-b", "Deck B record", recordB, new(1120,128,220,356),160,200);
         board.Add("level-a", "Deck A level", a.Trim, new(0, 500, 320, 100));
         board.Add("mute-a", "Deck A mute", a.Muted, new(336, 500, 144, 100));

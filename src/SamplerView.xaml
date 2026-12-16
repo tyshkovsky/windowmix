@@ -158,8 +158,11 @@
               ToolTip="Select a raw take to append after its end. Previous audio stays intact."/>
       <Button x:Name="CancelRecordButton" Content="Cancel" Visibility="Collapsed" Click="CancelRecording"
               ToolTip="Discard this recording attempt and keep the previous take."/>
+      <CheckBox x:Name="ArmRecent" Content="Arm 30 s" VerticalAlignment="Center" Margin="2,0,12,0"
+                FontWeight="SemiBold" Foreground="{DynamicResource Wm.Text}" Visibility="Collapsed"
+                Click="ToggleRolling" ToolTip="Keep up to 30 seconds in RAM from local files you have permission to sample. Changing source clears the buffer."/>
       <Button x:Name="GrabRecentButton" Content="Grab last 30 seconds" Click="GrabRecent" IsEnabled="False"
-              ToolTip="Use the most recent 30 seconds from the selected source."/>
+              ToolTip="Create a take from the armed local buffer. Shorter takes are available immediately."/>
     </WrapPanel>
     <WrapPanel x:Name="ClipTools" DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="Collapsed">
      <CheckBox x:Name="EditClips" Content="Edit clips" Margin="1,0,12,0" VerticalAlignment="Center"

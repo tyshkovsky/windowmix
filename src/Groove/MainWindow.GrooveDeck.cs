@@ -59,7 +59,7 @@ public partial class MainWindow
         parts.Set(deck.Wave,HeightProperty,double.NaN);
         deck.Wave.GrooveInk = Ink(accent);
         parts.Finally(() => deck.Wave.GrooveInk = null);
-        var unavailable = Text("Open a local file for waveform and cue",12,"#BEB8AF");
+        var unavailable = Text("Drop WAV, MP3, FLAC or MP4 audio here",12,"#BEB8AF");
         unavailable.HorizontalAlignment = HorizontalAlignment.Center;
         Put(wave,unavailable);
         Put(wave,parts.Slot(deck.Wave));
@@ -164,6 +164,19 @@ public partial class MainWindow
         parts.Finally(() => { deck.FoldChanged -= ShowBrowser; deck.LocalPositionChanged -= Sync; });
         deck.Folded = true;
         Sync();
-        return Rack(panel);
+        var rack = Rack(panel);
+        deck.AttachDropTarget(rack);
+        var hint = deck.DropLabel();
+        hint.Visibility = Visibility.Collapsed;
+        hint.IsHitTestVisible = false;
+        hint.TextWrapping = TextWrapping.Wrap;
+        void Feedback(string message)
+        {
+            hint.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        deck.DropFeedback += Feedback;
+        parts.Finally(() => deck.DropFeedback -= Feedback);
+        Put(wave,hint);
+        return rack;
     }
 }

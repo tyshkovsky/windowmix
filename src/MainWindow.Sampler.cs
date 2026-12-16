@@ -8,7 +8,6 @@ public partial class MainWindow
 {
     private SamplerHost? samplerHost;
     private SamplerRollingCapture? recentDeckCapture;
-    private (uint A, uint B) recentDeckProcesses;
 
     private void OpenSampler(object sender, RoutedEventArgs e)
     {
@@ -18,26 +17,18 @@ public partial class MainWindow
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WindowMix", "DraggedSamples");
             var view = new SamplerView(StartSampleCapture, folder) { History = history };
-            view.SetHistorySource(source => Volatile.Read(ref recentDeckCapture)?.Snapshot(source)
-                ?? throw new InvalidOperationException("Wait for both browser decks to finish loading."));
+            view.RollingChanged += capture => recentDeckCapture = capture;
+            view.EnableRolling(a, b, () => currentA, () => currentB);
             samplerHost = new SamplerHost(this, SamplerDock, view);
         }
         samplerHost.ToggleVisibility();
     }
 
-    private void ConnectRecentSampler()
-    {
-        if (FixtureMode || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) || !a.Ready || !b.Ready) return;
-        var processes = (A: a.Browser.CoreWebView2.BrowserProcessId, B: b.Browser.CoreWebView2.BrowserProcessId);
-        if (processes == recentDeckProcesses || processes.A == 0 || processes.B == 0 || processes.A == processes.B) return;
-        recentDeckProcesses = processes;
-        var capture = new SamplerRollingCapture(processes.A, processes.B);
-        Interlocked.Exchange(ref recentDeckCapture, capture)?.Dispose();
-    }
+    private void ConnectRecentSampler() => samplerHost?.View.CheckRollingSource();
 
     private void DisconnectRecentSampler()
     {
-        recentDeckProcesses = default;
+        samplerHost?.View.StopRolling();
         Interlocked.Exchange(ref recentDeckCapture, null)?.Dispose();
     }
 

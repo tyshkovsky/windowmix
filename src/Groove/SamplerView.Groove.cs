@@ -95,7 +95,7 @@ public partial class SamplerView
         Put(waves,parts.Slot(OriginalWaveformFrame));
         Put(waves,parts.Slot(StemLanesFrame));
         Put(right,waves,0,1);
-        var info = GridOf("a a * a");
+        var info = GridOf("a a * a a a");
         Put(info,Read(StartTime,12,"#EDB361"));
         var end = Read(EndTime,12,"#EDB361");
         end.Margin = new Thickness(9,0,14,0);
@@ -103,7 +103,12 @@ public partial class SamplerView
         var status = Read(SamplerStatus,11);
         status.ToolTip = "Open Tools for full recording and stem controls.";
         Put(info,status,2);
-        Put(info,parts.Slot(CancelRecordButton),3);
+        parts.Set(GrabRecentButton, Control.PaddingProperty, new Thickness(5, 1, 5, 1));
+        parts.Set(GrabRecentButton, MarginProperty, new Thickness(2, 0, 0, 0));
+        parts.Set(GrabRecentButton, ContentControl.ContentProperty, "Grab last 30 s");
+        Put(info,parts.Slot(ArmRecent),3);
+        Put(info,parts.Slot(GrabRecentButton),4);
+        Put(info,parts.Slot(CancelRecordButton),5);
         Put(right,info,0,2);
         Put(tape,Rack(right),1);
         TapeHost.Children.Add(tape);

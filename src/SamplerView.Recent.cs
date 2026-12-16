@@ -43,18 +43,24 @@ public partial class SamplerView
         UpdateButtons();
         try
         {
+            // Flush already-rendered packets before taking the immutable copy.
+            CheckRollingSource();
+            await DrainRolling();
+            if (closed || grab != grabFromHistory) return;
             var (take, peaks) = await Task.Run(() =>
             {
                 var buffered = grab(source);
                 return (buffered, buffered.GetEnvelope(640));
             });
-            if (closed) return;
+            if (closed || grab != grabFromHistory) return;
+            CheckRollingSource();
+            if (grab != grabFromHistory) return;
             CommitCompletedTake(take, peaks, source, isGrab: true);
             SamplerStatus.Text = $"Grabbed {take.DurationSeconds:0.0} seconds from the selected source.";
         }
         catch (Exception ex)
         {
-            if (!closed) SamplerStatus.Text = "Could not grab recent audio. " + ex.Message;
+            if (!closed && grab == grabFromHistory) SamplerStatus.Text = "Could not grab recent audio. " + ex.Message;
         }
         finally
         {

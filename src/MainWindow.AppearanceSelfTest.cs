@@ -199,6 +199,9 @@ public partial class MainWindow
         var second = Path.Combine(folder, "City lights - Side B.wav");
         WriteSilentWav(first, 22);
         WriteSilentWav(second, 24);
+        // A pending startup navigation supersedes an asynchronous file preflight.
+        await WaitForDeckCheck(() => Task.FromResult(a.NavigationGeneration > 0 && b.NavigationGeneration > 0),
+            "Fixture decks did not begin initial navigation.");
         RequireDeckCheck(DropFileOnDeck(a, first) == DragDropEffects.Copy && DropFileOnDeck(b, second) == DragDropEffects.Copy,
             "The two appearance fixtures could not be loaded.");
         await WaitForDeckCheck(async () => DeckTestNear(await ReadDeckAudioNumber(a, "duration"), 22) &&

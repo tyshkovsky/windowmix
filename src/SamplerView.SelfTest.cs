@@ -44,7 +44,10 @@ public partial class SamplerView
             object report;
             try
             {
-                report = await sampler.CheckWaveformAndExport(host, dock, toolbar, deckInput, () => playback, folder);
+                if (Environment.GetCommandLineArgs().Contains("--check-rolling") &&
+                    Environment.GetCommandLineArgs().Contains("--no-audio-device"))
+                    report = await sampler.CheckRolling(folder, layout);
+                else report = await sampler.CheckWaveformAndExport(host, dock, toolbar, deckInput, () => playback, folder);
                 passed = true;
             }
             catch (Exception ex) { report = new { passed, error = ex.ToString() }; }

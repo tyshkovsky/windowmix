@@ -1,5 +1,7 @@
-# WindowMix 0.2.17
+# WindowMix 0.2.18
 
 Historical Windows preview. Source only. No installer or compiled dependencies are attached. The source archive includes the desktop project and licensing files. A file URL rejection test uses a generic example path.
 
-In the Groove brought both platters, browser controls, mixer and cassette sampler into one performance view. Switch back to the editable mixer without losing the previous layout.
+- Drop a supported file from Explorer onto either deck, including folded decks. Tracks load paused.
+- Opt in to a 30-second memory buffer for local decks or their mix. This replaces automatic rolling capture. Browser streams and scratch fragments are excluded.
+- Added Morse lettering to both Groove platters.
