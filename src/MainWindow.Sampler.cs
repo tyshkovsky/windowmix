@@ -43,9 +43,19 @@ public partial class MainWindow
 
     private void ResizeSamplerDock(object sender, SizeChangedEventArgs e)
     {
+        SizeSampler(e.NewSize.Height);
+    }
+
+    private void SizeSampler(double height)
+    {
+        if (grooveActive)
+        {
+            SamplerDock.Height = Math.Clamp(height * .37, 166, 342);
+            return;
+        }
         // Keep the tempo strips above the dock in a shorter desktop window.
-        var maximumDock = Math.Clamp(e.NewSize.Height - 365, 205, 445);
-        SamplerDock.Height = Math.Min(maximumDock, e.NewSize.Height * .47);
+        var maximumDock = Math.Clamp(height - 365, 205, 445);
+        SamplerDock.Height = Math.Min(maximumDock, height * .47);
     }
 
     private Task<SampleCapture> StartSampleCapture(SampleCaptureSource source, CancellationToken token)

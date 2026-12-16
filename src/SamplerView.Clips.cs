@@ -37,6 +37,7 @@ public partial class SamplerView
                 lane.Strip.SetHead(lane.Waveform.PreviewPosition);
             }
         }
+        if (cassetteParts != null) RefreshGrooveRows();
         var indexText = set.SelectedClip > 0 ? $" · clip {set.SelectedClip}" : " · gap";
         ClipHelp.Text = $"{StemOrder[set.SelectedTrack]}{indexText}   Click to cue. Drag the strip to move audio.";
         SplitClipButton.IsEnabled = !renderingClip && set.SelectedClip != 0;

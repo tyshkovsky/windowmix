@@ -71,11 +71,12 @@ public partial class SamplerView : UserControl, IDisposable
     internal void SetPoppedOut(bool poppedOut)
     {
         Tag = poppedOut ? null : "Docked";
+        if (grooveDock) ShowCassette(!poppedOut);
         HostButton.Content = poppedOut ? "Dock" : "Pop out";
     }
 
     private void ResizeCassette(object sender, SizeChangedEventArgs e) =>
-        Cassette.Width = Math.Clamp(e.NewSize.Width * .44, 94, 238);
+        Cassette.Width = cassetteParts != null ? double.NaN : Math.Clamp(e.NewSize.Width * .44, 94, 238);
 
     private async void ToggleRecord(object sender, RoutedEventArgs e)
     {

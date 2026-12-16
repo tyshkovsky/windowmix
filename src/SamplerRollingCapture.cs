@@ -58,6 +58,27 @@ internal sealed class SamplerRollingCapture : IDisposable
         lock (gate) return !disposed && ReadyFrame(source) is not null;
     }
 
+    // A short, non-blocking read of the same stereo mix used by Grab Recent.
+    internal (double L, double R)? Meter()
+    {
+        if (!Monitor.TryEnter(gate)) return null;
+        try
+        {
+            if (disposed || ReadyFrame(SampleCaptureSource.Mix) == null) return null;
+            var end = FrameAt(clock());
+            double left = 0, right = 0;
+            const int count = SampleRate / 20;
+            for (long i = end - count; i < end; i++)
+            {
+                double l = (deckA.At(i,0) + deckB.At(i,0)) / 32768d;
+                double r = (deckA.At(i,1) + deckB.At(i,1)) / 32768d;
+                left += l*l; right += r*r;
+            }
+            return (Math.Sqrt(left / count),Math.Sqrt(right / count));
+        }
+        finally { Monitor.Exit(gate); }
+    }
+
     internal SampleWave Snapshot(SampleCaptureSource source)
     {
         lock (gate)

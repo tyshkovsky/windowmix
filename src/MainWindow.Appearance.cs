@@ -10,6 +10,7 @@ public partial class MainWindow
 
     internal void SetAppearance(MixerTheme style, bool persist = true)
     {
+        if (grooveActive) SetGroove(false);
         MixerAppearance.Apply(style);
         Appearance = style;
         if (AppearancePicker.SelectedIndex != (int)style)

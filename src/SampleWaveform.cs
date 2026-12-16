@@ -6,6 +6,7 @@ namespace WindowMix;
 
 public sealed class SampleWaveform : FrameworkElement
 {
+    internal Brush? LaneInk { get; set; }
     private static readonly Brush Selected = CreateBrush("#24394C");
     private static readonly Brush WaveColor = CreateBrush("#68DCCD");
     private static readonly Brush UnselectedWave = CreateBrush("#52647D");
@@ -136,7 +137,7 @@ public sealed class SampleWaveform : FrameworkElement
             var peak = peaks[index];
             var top = middle - peak.Maximum * amplitude;
             var bottom = middle - peak.Minimum * amplitude;
-            context.DrawRectangle(GetBandBrush(peak.Bands, live || (x >= left && x <= right)), null,
+            context.DrawRectangle(LaneInk ?? GetBandBrush(peak.Bands, live || (x >= left && x <= right)), null,
                 new Rect(x, top, barWidth, Math.Max(1, bottom - top)));
         }
         if (live)

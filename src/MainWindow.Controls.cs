@@ -17,7 +17,12 @@ public partial class MainWindow
         foreach (ComboBoxItem option in AppearancePicker.Items)
         {
             var item = new MenuItem { Header = option.Content, IsCheckable = true };
-            item.Click += (_, _) => { AppearancePicker.SelectedItem = option; item.IsChecked = true; };
+            item.Click += (_, _) =>
+            {
+                if (grooveActive) SetGroove(false);
+                AppearancePicker.SelectedItem = option;
+                item.IsChecked = true;
+            };
             AppearanceMenu.Items.Add(item);
         }
         void SyncAppearance()

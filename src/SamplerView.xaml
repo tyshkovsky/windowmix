@@ -3,7 +3,11 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:WindowMix"
  FontFamily="Segoe UI" Background="{DynamicResource Wm.Window}" Foreground="{DynamicResource Wm.Text}">
- <ScrollViewer Margin="14" Focusable="False" HorizontalScrollBarVisibility="Disabled">
+ <DockPanel>
+ <Button DockPanel.Dock="Top" x:Name="CassetteReturn" Content="Back to cassette" Visibility="Collapsed" Click="ReturnToCassette"/>
+ <Grid>
+ <Grid x:Name="TapeHost" Visibility="Collapsed"/>
+ <ScrollViewer x:Name="StandardSampler" Margin="14" Focusable="False" HorizontalScrollBarVisibility="Disabled">
   <ScrollViewer.Style>
    <Style TargetType="ScrollViewer">
     <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
@@ -212,4 +216,6 @@
    </ScrollViewer>
   </DockPanel>
  </ScrollViewer>
+ </Grid>
+ </DockPanel>
 </UserControl>

@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         Crossfader.PreviewKeyDown += (_, _) => StopFade();
         AttachMixerHistory();
         AttachHistoryUI();
+        InitializeGroove(layoutFolder);
     }
     private void OpenLibrary(object sender, RoutedEventArgs e) =>
         TrackLibraryWindow.Open(this, a, b, Path.GetDirectoryName(layoutPath)!);
@@ -152,6 +153,13 @@ public partial class MainWindow : Window
             if (closed) return;
             if (SilentDeckTest) a.Browser.CoreWebView2.IsMuted = b.Browser.CoreWebView2.IsMuted = true;
             if (profileProbe) { Application.Current.Shutdown(0); return; }
+            var grooveTest = SilentDeckTest && Environment.GetCommandLineArgs().Contains("--groove-test");
+            if (!FixtureMode || grooveTest) RestoreGroove();
+            if (grooveTest)
+            {
+                await RunGrooveTest(root);
+                return;
+            }
             SelfTestTrace("Browsers ready");
             if (historySelfTest) { await CheckHistorySession(); return; }
             accounts = new AccountSession(Path.Combine(Path.GetDirectoryName(root)!,testing ? "test-shared-accounts.json" : "shared-accounts.json"));
@@ -170,7 +178,8 @@ public partial class MainWindow : Window
             timer.Start();
             StartArtwork();
             EditLayoutButton.IsEnabled = EditLayoutMenuItem.IsEnabled = true;
-            Status.Text = accountsWarning ?? "Play a track, then open Beatmatch and click Check BPM. Use Accounts for platform sign-in options.";
+            if (!grooveActive || accountsWarning != null)
+                Status.Text = accountsWarning ?? "Play a track, then open Beatmatch and click Check BPM. Use Accounts for platform sign-in options.";
             tempoTimer.Start();
             SelfTestTrace("Tempo initialized");
             if (layoutLoadError != null) Status.Text = layoutLoadError;

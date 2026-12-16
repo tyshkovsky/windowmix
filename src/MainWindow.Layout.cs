@@ -44,6 +44,7 @@ public partial class MainWindow
     }
     private void ShowTempoControls(object sender, RoutedEventArgs e)
     {
+        if (grooveActive) SetGroove(false);
         if (board.Tiles.FirstOrDefault(tile => tile.Id == "speed-a") is { } tile)
         {
             tile.BringIntoView();
@@ -73,6 +74,8 @@ public partial class MainWindow
     }
     private void SetLayoutEditing(bool editing)
     {
+        if (editing && grooveActive) SetGroove(false);
+        GrooveMenu.IsEnabled = GrooveButton.IsEnabled = !editing;
         // WebView2 owns a native window, so hide its pixels while positioning controls.
         // The same live browser instance and audio session are retained.
         a.UpdateBrowserVisibility(editing);

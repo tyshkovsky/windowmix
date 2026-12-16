@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <LinearGradientBrush x:Key="Cap" StartPoint="0,0" EndPoint="0,1">
+  <GradientStop Color="#524E47" Offset="0"/>
+  <GradientStop Color="#C9C1B5" Offset=".18"/>
+  <GradientStop Color="#E9E3D8" Offset=".42"/>
+  <GradientStop Color="#9D9489" Offset=".58"/>
+  <GradientStop Color="#544F48" Offset="1"/>
+ </LinearGradientBrush>
+ <ControlTemplate x:Key="Rail" TargetType="Slider">
+  <Border x:Name="Focus" BorderThickness="1" CornerRadius="3" Background="Transparent">
+   <Grid Margin="3">
+    <Border x:Name="Bed" Width="9" CornerRadius="4" Background="#0C0D0E" BorderBrush="#59544C" BorderThickness="1"/>
+    <Path x:Name="Ticks" Data="M0,1 H7 M3,11 H7 M0,21 H7 M3,31 H7 M0,41 H7 M3,51 H7 M0,61 H7 M3,71 H7 M0,81 H7 M3,91 H7 M0,101 H7"
+          HorizontalAlignment="Center" Margin="0,8,27,8" Stroke="#A19585" Width="7" Stretch="Fill"/>
+    <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" Minimum="{TemplateBinding Minimum}"
+           Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}">
+     <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static Slider.DecreaseLarge}" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+     <Track.Thumb>
+      <Thumb x:Name="Grip" Width="32" Height="19">
+       <Thumb.Template>
+        <ControlTemplate TargetType="Thumb">
+         <Border Background="{StaticResource Cap}" BorderThickness="1" BorderBrush="#151413" CornerRadius="3">
+          <Border Height="2" Background="#1E1C1A"/>
+         </Border>
+        </ControlTemplate>
+       </Thumb.Template>
+      </Thumb>
+     </Track.Thumb>
+     <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static Slider.IncreaseLarge}" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+    </Track>
+   </Grid>
+  </Border>
+  <ControlTemplate.Triggers>
+   <Trigger Property="Orientation" Value="Horizontal">
+    <Setter TargetName="Ticks" Property="Visibility" Value="Collapsed"/>
+    <Setter TargetName="Bed" Property="Height" Value="9"/>
+    <Setter TargetName="Bed" Property="Width" Value="Auto"/>
+    <Setter TargetName="Grip" Property="LayoutTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+   </Trigger>
+   <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="#F3C585"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate>
+</ResourceDictionary>

@@ -38,12 +38,17 @@ public sealed partial class BrowserDeck : Border, IDisposable
     internal DeckSummary Summary { get; }
     internal Button ToggleBrowser { get; } = new() { Padding = new Thickness(4,2,4,2), Margin = new Thickness(0) };
     private bool folded;
+    internal event Action? FoldChanged;
+    internal bool Folded { get => folded; set { folded = value; UpdateBrowserVisibility(false); } }
+    internal DeckWaveform Wave => overview;
+    internal FrameworkElement Footer { get; private set; } = null!;
     internal void UpdateBrowserVisibility(bool editing)
     {
         Browser.Visibility = editing || folded ? Visibility.Hidden : Visibility.Visible;
         LayoutPlaceholder.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         Summary.Visibility = folded && !editing ? Visibility.Visible : Visibility.Collapsed;
         ToggleBrowser.IsEnabled = !editing;
+        FoldChanged?.Invoke();
         ToggleBrowser.Content = folded ? "Show Browser" : "Hide Browser";
         System.Windows.Automation.AutomationProperties.SetName(ToggleBrowser, $"{ToggleBrowser.Content} {name}");
     }
@@ -72,6 +77,7 @@ public sealed partial class BrowserDeck : Border, IDisposable
         footer.Children.Add(AudioStatus); footer.Children.Add(pageStatus);
         pageStatus.TextTrimming = TextTrimming.CharacterEllipsis;
         var statusPanel = new Grid();
+        Footer = statusPanel;
         statusPanel.Children.Add(footer);
         var edge = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
         edge.SetResourceReference(Border.BackgroundProperty, "Wm.PanelRim");
