@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         Title = $"WindowMix {typeof(MainWindow).Assembly.GetName().Version!.ToString(3)} - customizable mixer";
         SetAppearance(MixerAppearance.Load(appearancePath), persist: false);
         BuildLayout();
+        SetupControlViews(layoutFolder);
         if (!FixtureMode) LoadSoundSettings();
         if (SilentDeckTest) { ShowActivated = false; ShowInTaskbar = false; Opacity = 0; Left = Top = -30000; }
         UpdateFadeButton();
@@ -172,7 +173,9 @@ public partial class MainWindow : Window
             Status.Text = accountsWarning ?? "Play a track, then open Beatmatch and click Check BPM. Use Accounts for platform sign-in options.";
             tempoTimer.Start();
             SelfTestTrace("Tempo initialized");
-            if (layoutLoadError != null) Status.Text = layoutLoadError; if (selfTest) await Dispatcher.InvokeAsync(RunSelfTest, DispatcherPriority.Normal).Task.Unwrap();
+            if (layoutLoadError != null) Status.Text = layoutLoadError;
+            if (controlViews.Warning is { } warning) Status.Text = warning + " " + Status.Text;
+            if (selfTest) await Dispatcher.InvokeAsync(RunSelfTest, DispatcherPriority.Normal).Task.Unwrap();
             if (studioSelfTest) { await CheckStudioRack(); return; }
             if (deckSelfTest) await RunDeckSelfTest();
             if (appearanceSelfTest) await RunAppearanceSelfTest();

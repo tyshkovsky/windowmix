@@ -65,7 +65,7 @@
   <Grid>
    <Border Margin="-3,-2" BorderThickness="1" BorderBrush="{DynamicResource Wm.PanelRim}" CornerRadius="4" IsHitTestVisible="False"/>
    <DockPanel>
-    <Grid KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+    <Grid x:Name="EqCells" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
      <Grid.Style>
       <Style TargetType="Grid">
        <Setter Property="DockPanel.Dock" Value="Left"/>

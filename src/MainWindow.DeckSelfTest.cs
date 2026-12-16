@@ -37,10 +37,11 @@ public partial class MainWindow
                 await a.Browser.ExecuteScriptAsync("JSON.stringify(window.WindowMixDeckEq.getState().gains)==='[-4,2,1]'") == "true" &&
                 await b.Browser.ExecuteScriptAsync("JSON.stringify(window.WindowMixDeckEq.getState().gains)==='[0,0,0]'") == "true" &&
                 await a.ApplyDeckEqAsync(0, 0, 0), "Local EQ settings did not stay independent.");
+            if (SilentDeckTest) await CheckControlViews();
             var changes = await CheckIndependentDeckFaders();
             var layouts = await CheckDeckTempoLayouts();
             await CheckInvalidDeckDrop(folder);
-            report = new { passed = true, checkProfiles, searches, localAudioFiles = 2, jogAndWaveform = true, libraryAndFold = true, syntheticJogLearn = true, independentEqSettings = true, unsupportedAndCorruptFiles = true, changes, layouts };
+            report = new { passed = true, checkProfiles, controlViews = SilentDeckTest, searches, localAudioFiles = 2, jogAndWaveform = true, libraryAndFold = true, syntheticJogLearn = true, independentEqSettings = true, unsupportedAndCorruptFiles = true, changes, layouts };
         }
         catch (Exception ex) { report = new { passed = false, error = ex.ToString() }; }
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "deck-self-test.json"),
@@ -368,6 +369,7 @@ public partial class MainWindow
             {
                 ("normal", 1440d, 900d, false, false),
                 ("normal with Sampler", 1440d, 900d, true, false),
+                ("1180 with Sampler", 1180d, 770d, true, false),
                 ("compact with Sampler", 900d, 680d, true, true),
                 ("compact", 900d, 680d, false, true)
             })

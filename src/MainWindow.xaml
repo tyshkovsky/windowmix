@@ -17,17 +17,55 @@
      <Button Content="Export layout…" Click="ExportLayoutClick" ToolTip="Create a layout file you can share."/>
     </StackPanel>
     <Button x:Name="EditLayoutButton" Content="Edit layout" Click="ToggleLayout" IsEnabled="False"/>
-    <Menu Background="{DynamicResource Wm.Raised}" VerticalAlignment="Stretch">
+    <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
+     <TextBlock Text="Appearance" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Wm.Subtle}"/>
+     <ComboBox x:Name="AppearancePicker" Width="132" Height="32" VerticalAlignment="Center" SelectionChanged="AppearanceChanged"
+               AutomationProperties.Name="Appearance" Style="{StaticResource AppearancePickerStyle}">
+      <ComboBoxItem Content="Classic"/>
+      <ComboBoxItem Content="Studio Rack"/>
+      <ComboBoxItem Content="Portable Tape"/>
+      <ComboBoxItem Content="Modern Mixer"/>
+     </ComboBox>
+    </StackPanel>
+   </WrapPanel>
+   <StackPanel Margin="0,0,12,0">
+    <TextBlock Text="WINDOW / MIX" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Wm.Title}"/>
+    <Menu x:Name="AppMenu" Background="Transparent" AutomationProperties.Name="WindowMix">
      <Menu.Resources>
       <Style TargetType="MenuItem">
        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.MenuTextBrushKey}}"/>
+       <Style.Triggers>
+        <Trigger Property="Role" Value="TopLevelHeader">
+         <Setter Property="Foreground" Value="{DynamicResource Wm.ButtonText}"/>
+         <Setter Property="Background" Value="{DynamicResource Wm.Raised}"/>
+         <Setter Property="Padding" Value="7,4"/>
+        </Trigger>
+       </Style.Triggers>
       </Style>
      </Menu.Resources>
-     <MenuItem Header="_Settings" Foreground="{DynamicResource Wm.ButtonText}" Padding="13,8" AutomationProperties.Name="Settings">
-      <MenuItem x:Name="SoundMenuItem" Header="_Sound..." Click="OpenSoundSettings"/>
-      <MenuItem Header="_MIDI controllers..." Click="OpenMidi"/>
-      <MenuItem x:Name="AccountsMenuItem" Header="_Accounts..." Click="OpenAccounts" IsEnabled="False"/>
-      <MenuItem Header="Mix signed-in _tabs..." Click="OpenSignedInTabs"/>
+     <MenuItem Header="_File">
+      <MenuItem x:Name="LibraryMenu" Header="_Library" Click="OpenLibrary" IsEnabled="{Binding IsEnabled, ElementName=LibraryToolbarButton}"/>
+      <Separator/>
+      <MenuItem Header="_Save layout" Click="SaveLayoutClick"/>
+      <MenuItem Header="_Import layout…" Click="ImportLayoutClick"/>
+      <MenuItem Header="_Export layout…" Click="ExportLayoutClick"/>
+      <Separator/>
+      <MenuItem x:Name="SaveViews" Header="Save control _preset"/>
+      <MenuItem x:Name="RecallViews" Header="_Recall control preset"/>
+      <Separator/>
+      <MenuItem Header="E_xit" Click="ExitMixer"/>
+     </MenuItem>
+     <MenuItem Header="_Edit">
+      <MenuItem x:Name="UndoMenu" Header="_Undo" Command="ApplicationCommands.Undo"/>
+      <MenuItem x:Name="RedoMenu" Header="_Redo" Command="ApplicationCommands.Redo"/>
+      <MenuItem Header="_History" Click="OpenHistoryClick"/>
+      <Separator/>
+      <MenuItem x:Name="EditLayoutMenuItem" Header="_Edit layout" Click="ToggleLayout" IsEnabled="False"/>
+      <MenuItem Header="Reset _layout" Click="ResetLayout"/>
+     </MenuItem>
+     <MenuItem x:Name="ViewMenu" Header="_View">
+      <MenuItem Header="_Beatmatch" Click="ShowTempoControls"/>
+      <MenuItem Header="_Sampler" Click="OpenSampler"/>
       <MenuItem Header="Deck page _zoom" SubmenuOpened="ShowPageZoom">
        <MenuItem x:Name="ZoomA" Header="Deck A">
         <MenuItem Header="Zoom out" Click="PageZoomClick" Tag="A-"/>
@@ -42,30 +80,23 @@
         <MenuItem Header="Standard (100%)" Click="PageZoomClick" Tag="BN"/>
        </MenuItem>
       </MenuItem>
+      <MenuItem x:Name="AppearanceMenu" Header="_Appearance"/>
       <Separator/>
-      <MenuItem Header="_Layout">
-       <MenuItem x:Name="EditLayoutMenuItem" Header="_Edit layout" Click="ToggleLayout" IsEnabled="False"/>
-       <MenuItem Header="_Save layout" Click="SaveLayoutClick"/>
-       <MenuItem Header="E_xport layout…" Click="ExportLayoutClick"/>
-       <MenuItem Header="_Import layout…" Click="ImportLayoutClick"/>
-       <MenuItem Header="_Reset layout" Click="ResetLayout"/>
-      </MenuItem>
+     </MenuItem>
+     <MenuItem Header="_Settings" AutomationProperties.Name="Settings">
+      <MenuItem x:Name="SoundMenuItem" Header="_Sound..." Click="OpenSoundSettings"/>
+      <MenuItem Header="_MIDI controllers..." Click="OpenMidi"/>
+      <MenuItem x:Name="AccountsMenuItem" Header="_Accounts..." Click="OpenAccounts" IsEnabled="False"/>
+      <MenuItem Header="Mix signed-in _tabs..." Click="OpenSignedInTabs"/>
       <Separator/>
+      <MenuItem x:Name="ResetViews" Header="_Reset control views"/>
+     </MenuItem>
+     <MenuItem Header="_Help">
+      <MenuItem x:Name="ControlHelp" Header="_Adjusting controls" Click="ShowControlHelp"/>
       <MenuItem Header="Support _development..." Click="OpenSupport"/>
      </MenuItem>
     </Menu>
-    <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
-     <TextBlock Text="Appearance" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Wm.Subtle}"/>
-     <ComboBox x:Name="AppearancePicker" Width="132" Height="32" VerticalAlignment="Center" SelectionChanged="AppearanceChanged"
-               AutomationProperties.Name="Appearance" Style="{StaticResource AppearancePickerStyle}">
-      <ComboBoxItem Content="Classic"/>
-      <ComboBoxItem Content="Studio Rack"/>
-      <ComboBoxItem Content="Portable Tape"/>
-      <ComboBoxItem Content="Modern Mixer"/>
-     </ComboBox>
-    </StackPanel>
-   </WrapPanel>
-   <StackPanel Margin="0,0,12,0"><TextBlock Text="WINDOW / MIX" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource Wm.Title}"/><TextBlock Text="Your controls. Your layout." Foreground="{DynamicResource Wm.Subtle}"/></StackPanel>
+   </StackPanel>
   </Grid>
   <Border x:Name="LayoutInspector" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource Wm.Panel}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
    <StackPanel>
