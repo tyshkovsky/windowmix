@@ -1,0 +1,1 @@
+{"name":"WindowMix Mobile","short_name":"WindowMix","description":"Touch-first producer toolbox. Local audio stays on your device.","start_url":"./","scope":"./","display":"standalone","background_color":"#0c1012","theme_color":"#0c1012","icons":[{"src":"icons/windowmix-256.png","sizes":"256x256","type":"image/png","purpose":"any"}]}
